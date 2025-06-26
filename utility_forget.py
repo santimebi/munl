@@ -1,0 +1,450 @@
+import numpy as np
+from numpy import pi
+import math
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import torch.nn.functional as F
+from torchsummary import summary
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from torch.utils.data import DataLoader, TensorDataset
+import matplotlib.pyplot as plt
+import matplotlib.image as mpimg
+from matplotlib.colors import ListedColormap
+
+
+class FourLayerClassifier(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc1 = nn.Linear(2, 128)
+        self.fc2 = nn.Linear(128, 64)
+        self.fc3 = nn.Linear(64, 32)
+        self.fc4 = nn.Linear(32, 16)
+        self.out = nn.Linear(16, 2)
+
+        # Declarar Dropouts
+        self.dropout1 = nn.Dropout(p=0.3)  
+        self.dropout2 = nn.Dropout(p=0.3)  
+
+    def forward(self, x):
+        x = torch.relu(self.fc1(x))
+        x = self.dropout1(x)
+        x = torch.relu(self.fc2(x))
+        x = self.dropout2(x)
+        x = torch.relu(self.fc3(x))
+        x = torch.relu(self.fc4(x))
+        return self.out(x)  
+        
+
+def freeze_all_except_layer_i(model, i):
+    # Identificar todas las capas lineales
+    linear_layers = [m for m in model.modules() if isinstance(m, nn.Linear)]
+    
+    for idx, layer in enumerate(linear_layers):
+        requires_grad = (idx == i)  # solo la capa i queda activa
+        for param in layer.parameters():
+            param.requires_grad = requires_grad
+
+class CustomLoss(nn.Module):
+    def __init__(self, model, layer_index, c=1):
+        super().__init__()
+        self.cross_entropy = nn.CrossEntropyLoss()
+        self.layer_index = layer_index
+        self.c = c
+        # Guardar los pesos iniciales de la capa i
+        layer = self.get_layer_by_index(model, layer_index)
+        self.w = layer.weight.detach().clone()
+
+    def forward(self, outputs, targets, model):
+        loss_ce = self.cross_entropy(outputs, targets)
+
+        # Obtener capa actual y sus pesos
+        current_layer = self.get_layer_by_index(model, self.layer_index)
+        current_weights = current_layer.weight
+
+        # Calcular diferencia y penalización
+        diff = abs(current_weights - self.w)
+        penalty = self.c*torch.exp(-torch.norm(diff, p=2))
+
+        # Pérdida total
+        return loss_ce + penalty
+
+    def get_layer_by_index(self, model, i):
+        """
+        Devuelve la capa lineal número i dentro del modelo.
+        i = 0 → primera capa lineal encontrada 
+        """
+        linear_layers = [m for m in model.modules() if isinstance(m, nn.Linear)]
+        return linear_layers[i]
+
+def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap=None, extra_points=None):
+    """
+    Pinta la frontera de decisión del modelo sobre una malla.
+    
+    Parámetros:
+    - model: modelo entrenado (PyTorch)
+    - X: array de shape (n_samples, 2)
+    - y: etiquetas (array de shape (n_samples,))
+    - title: título del gráfico
+    - cmap: colormap (opcional)
+    - extra_points: dict con claves {'label': str, 'X': ndarray, 'color': str, 'size': int}
+    """
+    model = torch.load(path_model, weights_only=False)
+    model.eval()
+
+    # Crear malla
+    h = 0.01
+    x_min, x_max = -1.2, 1.2
+    y_min, y_max = -1.2, 1.2
+    xx, yy = np.meshgrid(np.arange(x_min, x_max, h),
+                         np.arange(y_min, y_max, h))
+    grid = np.c_[xx.ravel(), yy.ravel()]
+    grid_tensor = torch.tensor(grid, dtype=torch.float32)
+
+    # Evaluar
+    with torch.no_grad():
+        Z = model(grid_tensor).argmax(dim=1).numpy()
+    Z = Z.reshape(xx.shape)
+
+    # Colores
+    if cmap is None:
+        cmap = ListedColormap([plt.cm.tab10(0), plt.cm.tab10(1)])
+
+
+
+    # Plot
+    plt.figure(figsize=(8, 8))
+    plt.contourf(xx, yy, Z, alpha=0.2, cmap=cmap)
+
+    # Datos reales
+    plt.scatter(X[:, 0], X[:, 1], c=y, cmap=cmap, edgecolors='k', s=50, label="Datos")
+
+    # Extra points (ej. ForgetSet)
+    if extra_points is not None:
+        for ep in extra_points:
+            plt.scatter(ep["X"][:, 0], ep["X"][:, 1], c=ep["color"], s=ep["size"], label=ep["label"])
+            
+
+    plt.title(title, fontsize=24)
+    plt.axis("equal")
+    plt.grid(True)
+    #plt.legend()
+    plt.savefig(title)
+    plt.show()
+
+def plot_summary(img_modelo_base, img_modelo_base_line, img_modelo_forget):
+    fig, axs = plt.subplots(1, 3, figsize=(15, 5))
+    
+    # Cargar imágenes
+    img1 = mpimg.imread(img_modelo_base)
+    img2 = mpimg.imread(img_modelo_base_line)
+    img3 = mpimg.imread(img_modelo_forget)
+    
+    # Mostrar en subplots
+    axs[0].imshow(img1)
+    axs[1].imshow(img2)
+    axs[2].imshow(img3)
+    
+    for ax in axs:
+        ax.axis('off')
+    
+    plt.tight_layout()
+    plt.show()
+
+def forget_rate(fMF, fBL, test):
+    model_forget = torch.load(fMF, weights_only=False)
+    model_forget.eval()
+
+    model_base_line = torch.load(fBL, weights_only=False)
+    model_base_line.eval()
+
+    # Convertir el dataset de test a tensores
+    X = torch.stack([x for x, y in test])
+    
+    N = len(test)
+
+    with torch.no_grad():
+        preds_baseline = model_base_line(X).argmax(dim=1)
+        preds_forget = model_forget(X).argmax(dim=1)
+        diff = preds_baseline - preds_forget
+        dist = torch.norm(diff.float(), p=2).item()  # L2 norm
+
+    return 1 - (dist / (N * math.sqrt(2)))
+
+
+def utility_forget_model(fMF, fMB, test):
+    # Cargar modelos entrenados
+    model_forget = torch.load(fMF, weights_only=False)
+    model_forget.eval()
+
+    model_base_line = torch.load(fMB, weights_only=False)
+    model_base_line.eval()
+
+    # Evaluar sobre test
+    test_loader = DataLoader(test, batch_size=128)
+    total = 0
+    correct_f = 0
+    correct_b = 0
+
+    with torch.no_grad():
+        for X_batch, y_batch in test_loader:
+            pred_f = model_forget(X_batch).argmax(dim=1)
+            pred_b = model_base_line(X_batch).argmax(dim=1)
+            correct_f += (pred_f == y_batch).sum().item()
+            correct_b += (pred_b == y_batch).sum().item()
+            total += len(y_batch)
+
+    acc_f = correct_f / total
+    acc_b = correct_b / total
+
+    return acc_f / acc_b if acc_b > 0 else float('inf')
+
+def generar_espiral(N=800, lamda=1.8, a=0, b=1.7 * pi, test_size=0.2, seed=42, plot=True):
+    np.random.seed(seed)
+
+    # ---------- 1. Generar espirales ----------
+    theta = np.sqrt(np.random.rand(N)) * 3 * pi
+
+    r_a = lamda * theta
+    x_a = np.array([np.cos(theta) * r_a, np.sin(theta) * r_a]).T + np.random.randn(N, 2)
+
+    r_b = -lamda * theta
+    x_b = np.array([np.cos(theta) * r_b, np.sin(theta) * r_b]).T + np.random.randn(N, 2)
+
+    # ---------- 2. Normalización ----------
+    all_points = np.vstack((x_a, x_b))
+    min_vals = all_points.min(axis=0)
+    max_vals = all_points.max(axis=0)
+    scaled = 2 * (all_points - min_vals) / (max_vals - min_vals) - 1
+
+    x_a_scaled = scaled[:N]
+    x_b_scaled = scaled[N:]
+
+    # ---------- 3. DataFrame completo ----------
+    res_a = np.append(x_a_scaled, np.zeros((N, 1)), axis=1)
+    res_b = np.append(x_b_scaled, np.ones((N, 1)), axis=1)
+    res = np.append(res_a, res_b, axis=0)
+    df = pd.DataFrame(res, columns=["x", "y", "label"])
+
+    # ---------- 4. ForgetSet (clase 0, theta entre a y b) ----------
+    forget_indices = np.where((theta > a) & (theta < b))[0]
+    forget_points = x_a_scaled[forget_indices]
+    forget_labels = np.zeros((forget_points.shape[0], 1))
+    forget_data = np.hstack((forget_points, forget_labels))
+    forget_df = pd.DataFrame(forget_data, columns=["x", "y", "label"])
+
+    # ---------- 5. RetainSet ----------
+    x_a_retain = np.delete(x_a_scaled, forget_indices, axis=0)
+    y_a_retain = np.zeros((x_a_retain.shape[0], 1))
+    x_b_retain = x_b_scaled
+    y_b_retain = np.ones((x_b_retain.shape[0], 1))
+
+    retain_data = np.vstack((np.hstack((x_a_retain, y_a_retain)), np.hstack((x_b_retain, y_b_retain))))
+    retain_df = pd.DataFrame(retain_data, columns=["x", "y", "label"])
+
+    # ---------- 6. Split train/test ----------
+    X = df[["x", "y"]].values
+    y = df["label"].values
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, stratify=y, random_state=seed)
+
+    train_df = pd.DataFrame(X_train, columns=["x", "y"])
+    train_df["label"] = y_train
+    test_df = pd.DataFrame(X_test, columns=["x", "y"])
+    test_df["label"] = y_test
+
+    # ---------- 7. Guardar CSVs ----------
+    df.to_csv("result.csv", index=False)
+    forget_df.to_csv("forget_set.csv", index=False)
+    retain_df.to_csv("retain_set.csv", index=False)
+    train_df.to_csv("train_set.csv", index=False)
+    test_df.to_csv("test_set.csv", index=False)
+
+    # ---------- 8. Visualización ----------
+    if plot:
+        plt.scatter(x_a_scaled[:, 0], x_a_scaled[:, 1], label="Clase 0", alpha=0.8)
+        plt.scatter(x_b_scaled[:, 0], x_b_scaled[:, 1], label="Clase 1", alpha=0.8)
+        plt.scatter(forget_df["x"], forget_df["y"], c="black", label="ForgetSet", s=30)
+        plt.grid(True)
+        plt.axis("equal")
+        plt.legend()
+        plt.show()
+
+
+def entrenar_modelo_base(model_class = FourLayerClassifier, 
+                         train_path="train_set.csv", 
+                         test_path="test_set.csv", 
+                         lr=0.005, 
+                         batch_size=32, 
+                         epochs=200, 
+                         summary_flag=False,
+                         save_path="modelo_base.pth"):
+    # ---------- 1. Cargar datos ----------
+    train_df = pd.read_csv(train_path)
+    X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
+    y_train = torch.tensor(train_df["label"].values, dtype=torch.long)
+
+    test_df = pd.read_csv(test_path)
+    X_test = torch.tensor(test_df[["x", "y"]].values, dtype=torch.float32)
+    y_test = torch.tensor(test_df["label"].values, dtype=torch.long)
+
+    # ---------- 2. Datasets y Dataloaders ----------
+    train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
+    test_loader = DataLoader(TensorDataset(X_test, y_test), batch_size=batch_size)
+
+    # ---------- 3. Instanciar modelo ----------
+    model = model_class()
+
+    # ---------- 4. Summary opcional ----------
+    if summary_flag:
+        summary(model, input_size=(batch_size, 2))
+
+    # ---------- 5. Pérdida y optimizador ----------
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(model.parameters(), lr=lr)
+
+    # ---------- 6. Entrenamiento ----------
+    for epoch in range(epochs):
+        model.train()
+        for batch_X, batch_y in train_loader:
+            optimizer.zero_grad()
+            outputs = model(batch_X)
+            loss = criterion(outputs, batch_y)
+            loss.backward()
+            optimizer.step()
+
+        if (epoch + 1) % 20 == 0:
+            print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.10f}")
+
+    # ---------- 7. Evaluación ----------
+    model.eval()
+    with torch.no_grad():
+        preds = model(X_test).argmax(dim=1)
+        acc = (preds == y_test).float().mean().item()
+        print(f"\nAccuracy en test: {acc:.4f}")
+
+    # ---------- 8. Guardado ----------
+    torch.save(model, save_path)
+
+def entrenar_modelo_base_line(model_class = FourLayerClassifier, 
+                              train_path="retain_set.csv", 
+                              test_path="test_set.csv", 
+                              lr=0.01, 
+                              batch_size=32, 
+                              epochs=100, 
+                              summary_flag=False,
+                              save_path="modelo_base_line.pth"):
+    # ---------- 1. Cargar datos ----------
+    train_df = pd.read_csv(train_path)
+    X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
+    y_train = torch.tensor(train_df["label"].values, dtype=torch.long)
+
+    test_df = pd.read_csv(test_path)
+    X_test = torch.tensor(test_df[["x", "y"]].values, dtype=torch.float32)
+    y_test = torch.tensor(test_df["label"].values, dtype=torch.long)
+
+    # ---------- 2. Datasets y Dataloaders ----------
+    train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
+    test_loader = DataLoader(TensorDataset(X_test, y_test), batch_size=batch_size)
+
+    # ---------- 3. Instanciar modelo ----------
+    model = model_class()
+
+    # ---------- 4. Summary opcional ----------
+    if summary_flag:
+        summary(model, input_size=(batch_size, 2))
+
+    # ---------- 5. Pérdida y optimizador ----------
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(model.parameters(), lr=lr)
+
+    # ---------- 6. Entrenamiento ----------
+    for epoch in range(epochs):
+        model.train()
+        for batch_X, batch_y in train_loader:
+            optimizer.zero_grad()
+            outputs = model(batch_X)
+            loss = criterion(outputs, batch_y)
+            loss.backward()
+            optimizer.step()
+
+        if (epoch + 1) % 20 == 0:
+            print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.10f}")
+
+    # ---------- 7. Guardado ----------
+    torch.save(model, save_path)
+
+
+def entrenar_modelo_forget(model_path="modelo_entrenado.pth",
+                           retain_path="retain_set.csv",
+                           test_path="test_set.csv",
+                           layer_i=3,
+                           c=1.0,
+                           epochs=200,
+                           batch_size=32,
+                           lr=0.01,
+                           save_path="modelo_forget.pth",
+                           summary_flag=False):
+    # ---------- 1. Cargar datos ----------
+    train_df = pd.read_csv(retain_path)
+    X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
+    y_train = torch.tensor(train_df["label"].values, dtype=torch.long)
+
+    test_df = pd.read_csv(test_path)
+    X_test = torch.tensor(test_df[["x", "y"]].values, dtype=torch.float32)
+    y_test = torch.tensor(test_df["label"].values, dtype=torch.long)
+
+    train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
+    test_dataset = TensorDataset(X_test, y_test)
+
+    # ---------- 2. Cargar modelo entrenado ----------
+    model = torch.load(model_path, weights_only=False)
+
+    # ---------- 3. Congelar capas excepto layer_i ----------
+    freeze_all_except_layer_i(model, layer_i)
+
+    # ---------- 4. Definir pérdida personalizada y optimizador ----------
+    criterion = CustomLoss(model, layer_index=layer_i)
+    optimizer = optim.Adam(filter(lambda p: p.requires_grad, model.parameters()), lr=lr)
+
+    # ---------- 5. Entrenamiento ----------
+    metrics = []  # Para ce_loss y penalty
+    forget_metrics = []  # Para forget rate y utilidad
+    fBL = "modelo_base_line.pth"
+    fMB = "modelo_base.pth"
+    fMF = save_path
+
+    for epoch in range(epochs):
+        model.train()
+        for i, (batch_X, batch_y) in enumerate(train_loader):
+            optimizer.zero_grad()
+            outputs = model(batch_X)
+
+            # Pérdida y regularización
+            loss_total = criterion(outputs, batch_y, model)
+            ce_loss = criterion.cross_entropy(outputs, batch_y)
+            current_layer = criterion.get_layer_by_index(model, criterion.layer_index)
+            diff = current_layer.weight - criterion.w
+            penalty = c * torch.exp(-torch.norm(diff, p=2))
+
+            # Backward
+            loss_total.backward()
+            optimizer.step()
+
+            # Guardar métricas
+            metrics.append([ce_loss.item(), penalty.item()])
+
+            '''
+            if (i % 50 == 0):
+                torch.save(model, save_path)
+
+                fr = forget_rate(fMF, fBL, test_dataset)
+                ut = utility_forget_model(fMF, fMB, test_dataset)
+                forget_metrics.append([fr, ut])
+            '''
+
+    # ---------- 6. Guardar modelo final ----------
+    torch.save(model, save_path)
+
+    #return model, metrics, forget_metrics
