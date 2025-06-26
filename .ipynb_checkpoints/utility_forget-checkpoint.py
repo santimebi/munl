@@ -327,6 +327,8 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
     # ---------- 8. Guardado ----------
     torch.save(model, save_path)
 
+    return model
+
 def entrenar_modelo_base_line(model_class = FourLayerClassifier, 
                               train_path="retain_set.csv", 
                               test_path="test_set.csv", 
@@ -374,6 +376,8 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
 
     # ---------- 7. Guardado ----------
     torch.save(model, save_path)
+    
+    return model
 
 
 def entrenar_modelo_forget(model_path="modelo_entrenado.pth",
@@ -435,16 +439,15 @@ def entrenar_modelo_forget(model_path="modelo_entrenado.pth",
             # Guardar métricas
             metrics.append([ce_loss.item(), penalty.item()])
 
-            '''
-            if (i % 50 == 0):
-                torch.save(model, save_path)
-
-                fr = forget_rate(fMF, fBL, test_dataset)
-                ut = utility_forget_model(fMF, fMB, test_dataset)
-                forget_metrics.append([fr, ut])
-            '''
-
+        torch.save(model, save_path)
+        
+        fr = forget_rate(fMF, fBL, test_dataset)
+        ut = utility_forget_model(fMF, fMB, test_dataset)
+        forget_metrics.append([fr, ut])
+        if (epoch + 1) % 20 == 0:
+            print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.10f}")
+        
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
 
-    #return model, metrics, forget_metrics
+    return model, metrics, forget_metrics
