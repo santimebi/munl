@@ -1,20 +1,3 @@
-import numpy as np
-from numpy import pi
-import math
-import torch
-import torch.nn as nn
-import torch.optim as optim
-import torch.nn.functional as F
-from torchsummary import summary
-import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from torch.utils.data import DataLoader, TensorDataset
-import matplotlib.pyplot as plt
-import matplotlib.image as mpimg
-from matplotlib.colors import ListedColormap
-
-
 class FourLayerClassifier(nn.Module):
     def __init__(self):
         super().__init__()
@@ -380,14 +363,14 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
     return model
 
 
-def entrenar_modelo_forget(model_path="modelo_entrenado.pth",
+def entrenar_modelo_forget(model_path="modelo_base.pth",
                            retain_path="retain_set.csv",
                            test_path="test_set.csv",
                            layer_i=3,
-                           c=1.0,
-                           epochs=200,
+                           c=10.0,
+                           epochs=100,
                            batch_size=32,
-                           lr=0.01,
+                           lr=0.005,
                            save_path="modelo_forget.pth",
                            summary_flag=False):
     # ---------- 1. Cargar datos ----------
@@ -444,9 +427,10 @@ def entrenar_modelo_forget(model_path="modelo_entrenado.pth",
         fr = forget_rate(fMF, fBL, test_dataset)
         ut = utility_forget_model(fMF, fMB, test_dataset)
         forget_metrics.append([fr, ut])
+        '''
         if (epoch + 1) % 20 == 0:
             print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.10f}")
-        
+        '''
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
 
