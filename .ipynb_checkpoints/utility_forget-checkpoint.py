@@ -258,7 +258,7 @@ def generar_espiral(N=800, lamda=1.8, a=0, b=1.7 * pi, test_size=0.2, seed=42, p
 def entrenar_modelo_base(model_class = FourLayerClassifier, 
                          train_path="train_set.csv", 
                          test_path="test_set.csv", 
-                         lr=0.005, 
+                         lr=0.01, 
                          batch_size=32, 
                          epochs=200, 
                          summary_flag=False,
