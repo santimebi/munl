@@ -1,3 +1,20 @@
+import numpy as np
+from numpy import pi
+import math
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import torch.nn.functional as F
+from torchsummary import summary
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from torch.utils.data import DataLoader, TensorDataset
+import matplotlib.pyplot as plt
+import matplotlib.image as mpimg
+from matplotlib.colors import ListedColormap
+import importlib
+
 class FourLayerClassifier(nn.Module):
     def __init__(self):
         super().__init__()
@@ -6,6 +23,28 @@ class FourLayerClassifier(nn.Module):
         self.fc3 = nn.Linear(64, 32)
         self.fc4 = nn.Linear(32, 16)
         self.out = nn.Linear(16, 2)
+
+        # Declarar Dropouts
+        self.dropout1 = nn.Dropout(p=0.3)  
+        self.dropout2 = nn.Dropout(p=0.3)  
+
+    def forward(self, x):
+        x = torch.relu(self.fc1(x))
+        x = self.dropout1(x)
+        x = torch.relu(self.fc2(x))
+        x = self.dropout2(x)
+        x = torch.relu(self.fc3(x))
+        x = torch.relu(self.fc4(x))
+        return self.out(x)  
+
+class SquareClassifier(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc1 = nn.Linear(2, 32)
+        self.fc2 = nn.Linear(32, 32)
+        self.fc3 = nn.Linear(32, 32)
+        self.fc4 = nn.Linear(32, 32)
+        self.out = nn.Linear(32, 2)
 
         # Declarar Dropouts
         self.dropout1 = nn.Dropout(p=0.3)  
@@ -31,11 +70,12 @@ def freeze_all_except_layer_i(model, i):
             param.requires_grad = requires_grad
 
 class CustomLoss(nn.Module):
-    def __init__(self, model, layer_index, c=1):
+    def __init__(self, model, layer_index, c = 1, gamma = 1):
         super().__init__()
         self.cross_entropy = nn.CrossEntropyLoss()
         self.layer_index = layer_index
         self.c = c
+        self.gamma = gamma
         # Guardar los pesos iniciales de la capa i
         layer = self.get_layer_by_index(model, layer_index)
         self.w = layer.weight.detach().clone()
@@ -49,7 +89,7 @@ class CustomLoss(nn.Module):
 
         # Calcular diferencia y penalización
         diff = abs(current_weights - self.w)
-        penalty = self.c*torch.exp(-torch.norm(diff, p=2))
+        penalty = self.c*torch.exp(-torch.norm(diff, p=2))**self.gamma
 
         # Pérdida total
         return loss_ce + penalty
@@ -62,7 +102,7 @@ class CustomLoss(nn.Module):
         linear_layers = [m for m in model.modules() if isinstance(m, nn.Linear)]
         return linear_layers[i]
 
-def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap=None, extra_points=None):
+def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap=None, extra_points=None, screen = True):
     """
     Pinta la frontera de decisión del modelo sobre una malla.
     
@@ -115,7 +155,10 @@ def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap
     plt.grid(True)
     #plt.legend()
     plt.savefig(title)
-    plt.show()
+    if screen:
+        plt.show()
+    else:
+        plt.close()
 
 def plot_summary(img_modelo_base, img_modelo_base_line, img_modelo_forget):
     fig, axs = plt.subplots(1, 3, figsize=(15, 5))
@@ -184,7 +227,7 @@ def utility_forget_model(fMF, fMB, test):
 
     return acc_f / acc_b if acc_b > 0 else float('inf')
 
-def generar_espiral(N=800, lamda=1.8, a=0, b=1.7 * pi, test_size=0.2, seed=42, plot=True):
+def generar_espiral(N=800, lamda=1.8, a=0, b=2 * pi, test_size=0.2, seed=42, plot=True):
     np.random.seed(seed)
 
     # ---------- 1. Generar espirales ----------
@@ -366,8 +409,10 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
 def entrenar_modelo_forget(model_path="modelo_base.pth",
                            retain_path="retain_set.csv",
                            test_path="test_set.csv",
+                           forget_path="forget_set.csv",
                            layer_i=3,
-                           c=10.0,
+                           c=1.0,
+                           v_gamma = 1,
                            epochs=100,
                            batch_size=32,
                            lr=0.005,
@@ -385,6 +430,13 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
     test_dataset = TensorDataset(X_test, y_test)
 
+    forget_df = pd.read_csv(forget_path)
+    X_forget = torch.tensor(forget_df[["x", "y"]].values, dtype=torch.float32)
+    y_forget = torch.tensor(forget_df["label"].values, dtype=torch.long)
+
+    forget_loader = DataLoader(TensorDataset(X_forget, y_forget), batch_size=batch_size, shuffle=True)
+    forget_dataset = TensorDataset(X_forget, y_forget)
+
     # ---------- 2. Cargar modelo entrenado ----------
     model = torch.load(model_path, weights_only=False)
 
@@ -392,7 +444,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     freeze_all_except_layer_i(model, layer_i)
 
     # ---------- 4. Definir pérdida personalizada y optimizador ----------
-    criterion = CustomLoss(model, layer_index=layer_i)
+    criterion = CustomLoss(model, layer_index=layer_i, gamma = v_gamma )
     optimizer = optim.Adam(filter(lambda p: p.requires_grad, model.parameters()), lr=lr)
 
     # ---------- 5. Entrenamiento ----------
@@ -401,7 +453,11 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     fBL = "modelo_base_line.pth"
     fMB = "modelo_base.pth"
     fMF = save_path
-
+    df_retain = pd.read_csv("retain_set.csv")
+    X_retain = df_retain[["x", "y"]].values
+    y_retain = df_retain["label"].astype(int).values
+    ce_loss = 0
+    penalty = 0
     for epoch in range(epochs):
         model.train()
         for i, (batch_X, batch_y) in enumerate(train_loader):
@@ -413,18 +469,21 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
             ce_loss = criterion.cross_entropy(outputs, batch_y)
             current_layer = criterion.get_layer_by_index(model, criterion.layer_index)
             diff = current_layer.weight - criterion.w
-            penalty = c * torch.exp(-torch.norm(diff, p=2))
+            penalty = c * torch.exp(-torch.norm(diff, p=2))**v_gamma
 
             # Backward
             loss_total.backward()
             optimizer.step()
 
-            # Guardar métricas
-            metrics.append([ce_loss.item(), penalty.item()])
+        # Guardar métricas
+        metrics.append([ce_loss.item(), penalty.item()])
 
         torch.save(model, save_path)
+        titulo = "epoch_"+str(epoch)
+        img_path = "modelo_forget_"+str(epoch)
+        plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
         
-        fr = forget_rate(fMF, fBL, test_dataset)
+        fr = forget_rate(fMF, fBL, forget_dataset)
         ut = utility_forget_model(fMF, fMB, test_dataset)
         forget_metrics.append([fr, ut])
         '''
@@ -434,4 +493,75 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
 
+    print("OK")
+
     return model, metrics, forget_metrics
+
+def relevancia(puntos_path, modelo_path):
+    """
+    Calcula la relevancia de cada punto en función de las predicciones del modelo.
+
+    Parámetros:
+    - puntos: array-like de shape (n_samples, 2), coordenadas (x, y)
+    - modelo_path: ruta al archivo del modelo entrenado (.pth)
+
+    Retorna:
+    - mapa_relevancia: lista de tuplas (punto, relevancia)
+    """
+    puntos = pd.read_csv(puntos_path)
+    X = torch.tensor(puntos[["x", "y"]].values, dtype=torch.float32)
+
+    # Cargar modelo
+    modelo = torch.load(modelo_path, weights_only=False)
+    modelo.eval()
+
+    # Evaluar y aplicar softmax
+    with torch.no_grad():
+        logits = modelo(X)
+        probs = F.softmax(logits, dim=1)
+
+    # Calcular relevancia para cada punto
+    mapa_relevancia = []
+    for i in range(len(X)):
+        p0 = probs[i, 0].item()
+        p1 = probs[i, 1].item()
+        if p0 > p1:
+            h0=1
+            h1=0
+        else:
+            h0=0
+            h1=1
+        relev = (1 - (p0**2 + p1**2)) / 0.5  # Normalizado en [0,1]
+        #relev = math.sqrt((p0-h0)**2 + (p1-h1)**2)
+        punto = puntos[["x", "y"]].iloc[i].values
+        mapa_relevancia.append((punto, relev))
+
+    return mapa_relevancia
+
+def plot_mapa_relevancia(puntos_path, modelo_path, title="Mapa de Calor de Relevancia"):
+    """
+    Calcula y plotea un mapa de calor de relevancia para un conjunto de puntos.
+
+    Parámetros:
+    - puntos: array-like (n_samples, 2)
+    - modelo_path: ruta al modelo entrenado (.pth)
+    - title: título del gráfico
+    """
+    mapa = relevancia(puntos_path, modelo_path)
+
+    # Separar coordenadas y relevancias
+    xs = [p[0][0] for p in mapa]
+    ys = [p[0][1] for p in mapa]
+    rs = [p[1] for p in mapa]  # relevancia
+
+    # Crear scatter plot codificado por color
+    plt.figure(figsize=(8, 6))
+    sc = plt.scatter(xs, ys, c=rs, cmap="hot", s=50, edgecolors="k", alpha=0.8)
+    plt.colorbar(sc, label="Relevancia")
+    plt.title(title, fontsize=18)
+    plt.grid(True)
+    plt.axis("equal")
+    plt.xlabel("x")
+    plt.ylabel("y")
+    plt.show()
+            
