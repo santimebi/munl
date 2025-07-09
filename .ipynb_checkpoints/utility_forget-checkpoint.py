@@ -15,6 +15,33 @@ import matplotlib.image as mpimg
 from matplotlib.colors import ListedColormap
 import importlib
 
+
+class SquareClassifier(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc1 = nn.Linear(2, 64)
+        self.fc2 = nn.Linear(64, 64)
+        self.fc3 = nn.Linear(64, 64)
+        self.fc4 = nn.Linear(64, 64)
+        self.fc5 = nn.Linear(64, 64)
+        self.out = nn.Linear(64, 2)
+
+        # Declarar Dropouts
+        self.dropout1 = nn.Dropout(p=0.2)  
+        self.dropout2 = nn.Dropout(p=0.3)  
+        self.dropout3 = nn.Dropout(p=0.4)  
+
+    def forward(self, x):
+        x = torch.relu(self.fc1(x))
+        x = self.dropout1(x)
+        x = torch.relu(self.fc2(x))
+        x = self.dropout2(x)
+        x = torch.relu(self.fc3(x))
+        x = torch.relu(self.fc4(x))
+        x = self.dropout3(x)
+        x = torch.relu(self.fc5(x))
+        return self.out(x)  
+
 class FourLayerClassifier(nn.Module):
     def __init__(self):
         super().__init__()
@@ -36,29 +63,6 @@ class FourLayerClassifier(nn.Module):
         x = torch.relu(self.fc3(x))
         x = torch.relu(self.fc4(x))
         return self.out(x)  
-
-class SquareClassifier(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.fc1 = nn.Linear(2, 32)
-        self.fc2 = nn.Linear(32, 32)
-        self.fc3 = nn.Linear(32, 32)
-        self.fc4 = nn.Linear(32, 32)
-        self.out = nn.Linear(32, 2)
-
-        # Declarar Dropouts
-        self.dropout1 = nn.Dropout(p=0.3)  
-        self.dropout2 = nn.Dropout(p=0.3)  
-
-    def forward(self, x):
-        x = torch.relu(self.fc1(x))
-        x = self.dropout1(x)
-        x = torch.relu(self.fc2(x))
-        x = self.dropout2(x)
-        x = torch.relu(self.fc3(x))
-        x = torch.relu(self.fc4(x))
-        return self.out(x)  
-        
 
 def freeze_all_except_layer_i(model, i):
     # Identificar todas las capas lineales
@@ -192,10 +196,12 @@ def forget_rate(fMF, fBL, test):
     N = len(test)
 
     with torch.no_grad():
-        preds_baseline = model_base_line(X).argmax(dim=1)
-        preds_forget = model_forget(X).argmax(dim=1)
-        diff = preds_baseline - preds_forget
-        dist = torch.norm(diff.float(), p=2).item()  # L2 norm
+        preds_baseline = model_base_line(X)
+        preds_forget = model_forget(X)
+        probs_baseline = F.softmax(preds_baseline, dim=1)
+        probs_forget = F.softmax(preds_forget, dim=1)
+        diff = probs_baseline - probs_forget
+        dist = torch.norm(diff.float(), p=2, dim = 1)  # L2 norm
 
     return 1 - (dist / (N * math.sqrt(2)))
 
@@ -231,7 +237,7 @@ def generar_espiral(N=800, lamda=1.8, a=0, b=2 * pi, test_size=0.2, seed=42, plo
     np.random.seed(seed)
 
     # ---------- 1. Generar espirales ----------
-    theta = np.sqrt(np.random.rand(N)) * 3 * pi
+    theta = np.sqrt(np.random.rand(N)) * 5 * pi
 
     r_a = lamda * theta
     x_a = np.array([np.cos(theta) * r_a, np.sin(theta) * r_a]).T + np.random.randn(N, 2)
@@ -303,9 +309,12 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
                          test_path="test_set.csv", 
                          lr=0.01, 
                          batch_size=32, 
-                         epochs=200, 
+                         epochs=400, 
                          summary_flag=False,
-                         save_path="modelo_base.pth"):
+                         save_path="modelo_base.pth",
+                         early_stop=True,
+                         patience=20,
+                         tolerancia=1e-6):
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(train_path)
     X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
@@ -330,6 +339,10 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=lr)
 
+    # ---------- Early stopping ----------
+    best_loss = float('inf')
+    epochs_no_improve = 0
+
     # ---------- 6. Entrenamiento ----------
     for epoch in range(epochs):
         model.train()
@@ -340,10 +353,31 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
             loss.backward()
             optimizer.step()
 
+    # ---------- Early Stopping ----------
+        model.eval()
+        with torch.no_grad():
+            val_outputs = model(X_test)
+            val_loss = criterion(val_outputs, y_test).item()
+    
+        if val_loss < best_loss - tolerancia:  # mejora mínima
+            best_loss = val_loss
+            epochs_no_improve = 0
+            best_model_state = model.state_dict()
+        else:
+            epochs_no_improve += 1
+    
         if (epoch + 1) % 20 == 0:
-            print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.10f}")
+            print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
+    
+        if early_stop and epochs_no_improve >= patience:
+            print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
+            print(f"Early stopping en epoch {epoch+1}. No mejora en {patience} épocas consecutivas.")
+            break
 
-    # ---------- 7. Evaluación ----------
+    # ---------- 8. Restaurar mejor modelo ----------
+    if early_stop:
+        model.load_state_dict(best_model_state)
+        
     model.eval()
     with torch.no_grad():
         preds = model(X_test).argmax(dim=1)
@@ -360,7 +394,7 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
                               test_path="test_set.csv", 
                               lr=0.01, 
                               batch_size=32, 
-                              epochs=100, 
+                              epochs=400, 
                               summary_flag=False,
                               save_path="modelo_base_line.pth"):
     # ---------- 1. Cargar datos ----------
