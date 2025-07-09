@@ -202,8 +202,10 @@ def forget_rate(fMF, fBL, test):
         probs_forget = F.softmax(preds_forget, dim=1)
         diff = probs_baseline - probs_forget
         dist = torch.norm(diff.float(), p=2, dim = 1)  # L2 norm
-
-    return 1 - (dist / (N * math.sqrt(2)))
+        mean_dist = dist.mean()
+        
+    return 1 - (mean_dist / math.sqrt(2))
+    #return 1 - (dist / (N * math.sqrt(2)))
 
 
 def utility_forget_model(fMF, fMB, test):
@@ -233,7 +235,7 @@ def utility_forget_model(fMF, fMB, test):
 
     return acc_f / acc_b if acc_b > 0 else float('inf')
 
-def generar_espiral(N=800, lamda=1.8, a=0, b=2 * pi, test_size=0.2, seed=42, plot=True):
+def generar_espiral(N=1200, lamda=1.8, a=0, b=2 * pi, test_size=0.2, seed=42, plot=True):
     np.random.seed(seed)
 
     # ---------- 1. Generar espirales ----------
@@ -313,8 +315,8 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
                          summary_flag=False,
                          save_path="modelo_base.pth",
                          early_stop=True,
-                         patience=20,
-                         tolerancia=1e-6):
+                         patience=50,
+                         tolerancia=1e-10):
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(train_path)
     X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
@@ -396,7 +398,10 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
                               batch_size=32, 
                               epochs=400, 
                               summary_flag=False,
-                              save_path="modelo_base_line.pth"):
+                              save_path="modelo_base_line.pth",
+                              early_stop=True,
+                              patience=20,
+                              tolerancia=1e-8):
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(train_path)
     X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
@@ -420,6 +425,10 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
     # ---------- 5. Pérdida y optimizador ----------
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=lr)
+    
+    # ---------- Early stopping ----------
+    best_loss = float('inf')
+    epochs_no_improve = 0
 
     # ---------- 6. Entrenamiento ----------
     for epoch in range(epochs):
@@ -430,11 +439,39 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
             loss = criterion(outputs, batch_y)
             loss.backward()
             optimizer.step()
-
+            
+    # ---------- Early Stopping ----------
+        model.eval()
+        with torch.no_grad():
+            val_outputs = model(X_test)
+            val_loss = criterion(val_outputs, y_test).item()
+    
+        if val_loss < best_loss - tolerancia:  # mejora mínima
+            best_loss = val_loss
+            epochs_no_improve = 0
+            best_model_state = model.state_dict()
+        else:
+            epochs_no_improve += 1
+    
         if (epoch + 1) % 20 == 0:
-            print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.10f}")
+            print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
+    
+        if early_stop and epochs_no_improve >= patience:
+            print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
+            print(f"Early stopping en epoch {epoch+1}. No mejora en {patience} épocas consecutivas.")
+            break
+            
+    # ---------- 7. Restaurar mejor modelo ----------
+    if early_stop:
+        model.load_state_dict(best_model_state)
+        
+    model.eval()
+    with torch.no_grad():
+        preds = model(X_test).argmax(dim=1)
+        acc = (preds == y_test).float().mean().item()
+        print(f"\nAccuracy en test: {acc:.4f}")
 
-    # ---------- 7. Guardado ----------
+    # ----------Guardado ----------
     torch.save(model, save_path)
     
     return model
@@ -444,7 +481,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
                            retain_path="retain_set.csv",
                            test_path="test_set.csv",
                            forget_path="forget_set.csv",
-                           layer_i=3,
+                           layer_i=1,
                            c=1.0,
                            v_gamma = 1,
                            epochs=100,
@@ -492,6 +529,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     y_retain = df_retain["label"].astype(int).values
     ce_loss = 0
     penalty = 0
+        
     for epoch in range(epochs):
         model.train()
         for i, (batch_X, batch_y) in enumerate(train_loader):
@@ -503,12 +541,12 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
             ce_loss = criterion.cross_entropy(outputs, batch_y)
             current_layer = criterion.get_layer_by_index(model, criterion.layer_index)
             diff = current_layer.weight - criterion.w
-            penalty = c * torch.exp(-torch.norm(diff, p=2))**v_gamma
+            penalty = c * torch.exp(-(torch.norm(diff, p=2)**v_gamma))
 
             # Backward
             loss_total.backward()
             optimizer.step()
-
+    
         # Guardar métricas
         metrics.append([ce_loss.item(), penalty.item()])
 
@@ -520,15 +558,12 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         fr = forget_rate(fMF, fBL, forget_dataset)
         ut = utility_forget_model(fMF, fMB, test_dataset)
         forget_metrics.append([fr, ut])
-        '''
-        if (epoch + 1) % 20 == 0:
-            print(f"Epoch {epoch+1}/{epochs}, Loss: {loss.item():.10f}")
-        '''
+        
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
-
-    print("OK")
-
+    
+    print('OK')
+    
     return model, metrics, forget_metrics
 
 def relevancia(puntos_path, modelo_path):
