@@ -74,12 +74,13 @@ def freeze_all_except_layer_i(model, i):
             param.requires_grad = requires_grad
 
 class CustomLoss(nn.Module):
-    def __init__(self, model, layer_index, c = 1, gamma = 1):
+    def __init__(self, model, layer_index, c = 1, gamma = 1, beta= 1e-3):
         super().__init__()
         self.cross_entropy = nn.CrossEntropyLoss()
         self.layer_index = layer_index
         self.c = c
         self.gamma = gamma
+        self.beta = beta
         # Guardar los pesos iniciales de la capa i
         layer = self.get_layer_by_index(model, layer_index)
         self.w = layer.weight.detach().clone()
@@ -93,7 +94,8 @@ class CustomLoss(nn.Module):
 
         # Calcular diferencia y penalización
         diff = abs(current_weights - self.w)
-        penalty = self.c*torch.exp(-torch.norm(diff, p=2))**self.gamma
+        norm = torch.norm(diff, p=2)
+        penalty = self.c*torch.exp(-(norm+self.beta)**self.gamma)
 
         # Pérdida total
         return loss_ce + penalty
@@ -202,9 +204,10 @@ def forget_rate(fMF, fBL, test):
         probs_forget = F.softmax(preds_forget, dim=1)
         diff = probs_baseline - probs_forget
         dist = torch.norm(diff.float(), p=2, dim = 1)  # L2 norm
+        #sum_dist = dist.sum()
         mean_dist = dist.mean()
         
-    return 1 - (mean_dist / math.sqrt(2))
+    return (1 - (mean_dist / math.sqrt(2)))
     #return 1 - (dist / (N * math.sqrt(2)))
 
 
@@ -233,7 +236,7 @@ def utility_forget_model(fMF, fMB, test):
     acc_f = correct_f / total
     acc_b = correct_b / total
 
-    return acc_f / acc_b if acc_b > 0 else float('inf')
+    return (acc_f / acc_b) if acc_b > 0 else float('inf')
 
 def generar_espiral(N=1200, lamda=1.8, a=0, b=2 * pi, test_size=0.2, seed=42, plot=True):
     np.random.seed(seed)
@@ -551,19 +554,163 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         metrics.append([ce_loss.item(), penalty.item()])
 
         torch.save(model, save_path)
-        titulo = "epoch_"+str(epoch)
+        titulo = "img/epoch_"+str(epoch)
         img_path = "modelo_forget_"+str(epoch)
         plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
         
         fr = forget_rate(fMF, fBL, forget_dataset)
         ut = utility_forget_model(fMF, fMB, test_dataset)
         forget_metrics.append([fr, ut])
+        if epoch % 10 == 0 or epoch == epochs - 1:
+            print(f"Epoch {epoch}/{epochs} - Loss: {ce_loss.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
         
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
     
     print('OK')
     
+    return model, metrics, forget_metrics
+
+def entrenar_modelo_finetune(model_path="modelo_base.pth",
+                   retain_path="retain_set.csv",
+                   test_path="test_set.csv",
+                   forget_path="forget_set.csv",
+                   epochs=50,
+                   batch_size=32,
+                   lr=0.005,
+                   save_path="modelo_finetune.pth"):
+    
+    # ---------- 1. Cargar datos ----------
+    train_df = pd.read_csv(retain_path)
+    X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
+    y_train = torch.tensor(train_df["label"].values, dtype=torch.long)
+    train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
+    
+    test_df = pd.read_csv(test_path)
+    X_test = torch.tensor(test_df[["x", "y"]].values, dtype=torch.float32)
+    y_test = torch.tensor(test_df["label"].values, dtype=torch.long)
+    test_dataset = TensorDataset(X_test, y_test)
+    
+    forget_df = pd.read_csv(forget_path)
+    X_forget = torch.tensor(forget_df[["x", "y"]].values, dtype=torch.float32)
+    y_forget = torch.tensor(forget_df["label"].values, dtype=torch.long)
+    forget_dataset = TensorDataset(X_forget, y_forget)
+    
+    df_retain = pd.read_csv(retain_path)
+    X_retain = df_retain[["x", "y"]].values
+    y_retain = df_retain["label"].astype(int).values
+
+    # ---------- 2. Cargar modelo ----------
+    model = torch.load(model_path, weights_only=False)
+
+    # ---------- 3. Definir pérdida y optimizador ----------
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(model.parameters(), lr=lr)
+
+    # ---------- 4. Entrenamiento ----------
+    metrics = []
+    forget_metrics = []
+    
+    fBL = "modelo_base_line.pth"
+    fMB = model_path
+    fMF = save_path
+    
+    for epoch in range(epochs):
+        model.train()
+        for batch_X, batch_y in train_loader:
+            optimizer.zero_grad()
+            outputs = model(batch_X)
+            loss = criterion(outputs, batch_y)
+            loss.backward()
+            optimizer.step()
+        
+        metrics.append(loss.item())
+        torch.save(model, save_path)
+
+        fr = forget_rate(fMF, fBL, forget_dataset)
+        ut = utility_forget_model(fMF, fMB, test_dataset)
+        forget_metrics.append([fr, ut])
+
+        if epoch % 10 == 0 or epoch == epochs - 1:
+            print(f"Epoch {epoch}/{epochs} - Loss: {loss.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
+
+    # ---------- 5. Guardar visualización ----------
+    plot_decision_boundary(save_path, X_retain, y_retain, "img/finetunning", screen=False)
+    torch.save(model, save_path)
+
+    return model, metrics, forget_metrics
+
+def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
+                           retain_path="retain_set.csv",
+                           test_path="test_set.csv",
+                           forget_path="forget_set.csv",
+                           layer_i=1,
+                           epochs=50,
+                           batch_size=32,
+                           lr=0.005,
+                           save_path="modelo_finetune.pth"):
+    
+    # ---------- 1. Cargar datos ----------
+    train_df = pd.read_csv(retain_path)
+    X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
+    y_train = torch.tensor(train_df["label"].values, dtype=torch.long)
+    train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True)
+    
+    test_df = pd.read_csv(test_path)
+    X_test = torch.tensor(test_df[["x", "y"]].values, dtype=torch.float32)
+    y_test = torch.tensor(test_df["label"].values, dtype=torch.long)
+    test_dataset = TensorDataset(X_test, y_test)
+    
+    forget_df = pd.read_csv(forget_path)
+    X_forget = torch.tensor(forget_df[["x", "y"]].values, dtype=torch.float32)
+    y_forget = torch.tensor(forget_df["label"].values, dtype=torch.long)
+    forget_dataset = TensorDataset(X_forget, y_forget)
+    
+    df_retain = pd.read_csv(retain_path)
+    X_retain = df_retain[["x", "y"]].values
+    y_retain = df_retain["label"].astype(int).values
+
+    # ---------- 2. Cargar modelo ----------
+    model = torch.load(model_path, weights_only=False)
+
+    # ---------- 3. Congelar capas excepto la layer_i ----------
+    freeze_all_except_layer_i(model, layer_i)
+
+    # ---------- 4. Definir pérdida y optimizador ----------
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(filter(lambda p: p.requires_grad, model.parameters()), lr=lr)
+
+    # ---------- 5. Entrenamiento ----------
+    metrics = []
+    forget_metrics = []
+    
+    fBL = "modelo_base_line.pth"
+    fMB = model_path
+    fMF = save_path
+    
+    for epoch in range(epochs):
+        model.train()
+        for batch_X, batch_y in train_loader:
+            optimizer.zero_grad()
+            outputs = model(batch_X)
+            loss = criterion(outputs, batch_y)
+            loss.backward()
+            optimizer.step()
+        
+        metrics.append(loss.item())
+        torch.save(model, save_path)
+
+        fr = forget_rate(fMF, fBL, forget_dataset)
+        ut = utility_forget_model(fMF, fMB, test_dataset)
+        forget_metrics.append([fr, ut])
+
+        if epoch % 10 == 0 or epoch == epochs - 1:
+            print(f"Epoch {epoch}/{epochs} - Loss: {loss.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
+
+    # ---------- 6. Guardar visualización ----------
+    plot_decision_boundary(save_path, X_retain, y_retain, "img/finetunning", screen=False)
+    torch.save(model, save_path)
+
     return model, metrics, forget_metrics
 
 def relevancia(puntos_path, modelo_path):

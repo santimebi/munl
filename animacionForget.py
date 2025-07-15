@@ -8,7 +8,7 @@ numero_img = int(sys.argv[1])
 # Ordenar y cargar imágenes con nombre "epoch i.png"
 imagenes = []
 for i in range(numero_img):  # ajusta al número total de imágenes que tengas
-    path = f"epoch_{i}.png"
+    path = f"img/epoch_{i}.png"
     imagen = imageio.imread(path)
     imagenes.append(imagen)
 
