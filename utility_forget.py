@@ -84,6 +84,9 @@ class CustomLoss(nn.Module):
         # Guardar los pesos iniciales de la capa i
         layer = self.get_layer_by_index(model, layer_index)
         self.w = layer.weight.detach().clone()
+        #Variables para guardar métricas, para graficar
+        self._latest_ce = 0.0
+        self._latest_penalty = 0.0
 
     def forward(self, outputs, targets, model):
         loss_ce = self.cross_entropy(outputs, targets)
@@ -97,9 +100,19 @@ class CustomLoss(nn.Module):
         norm = torch.norm(diff, p=2)
         penalty = self.c*torch.exp(-(norm+self.beta)**self.gamma)
 
+        # Guardar para graficar después
+        self._latest_ce = loss_ce.item()
+        self._latest_penalty = penalty.item()
+
         # Pérdida total
         return loss_ce + penalty
+        
+    def get_ce_loss(self):
+        return self._latest_ce
 
+    def get_penalty(self):
+        return self._latest_penalty
+        
     def get_layer_by_index(self, model, i):
         """
         Devuelve la capa lineal número i dentro del modelo.
@@ -593,17 +606,13 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
 
             # Pérdida y regularización
             loss_total = criterion(outputs, batch_y, model)
-            ce_loss = criterion.cross_entropy(outputs, batch_y)
-            current_layer = criterion.get_layer_by_index(model, criterion.layer_index)
-            diff = current_layer.weight - criterion.w
-            penalty = c * torch.exp(-(torch.norm(diff, p=2)**v_gamma))
+            
             # Backward
             loss_total.backward()
             optimizer.step()
     
         # Guardar métricas
-        print(diff.mean())
-        metrics.append([ce_loss.item(), penalty.item()])
+        metrics.append([criterion.get_ce_loss(), criterion.get_penalty()])
 
         torch.save(model, save_path)
         titulo = "img/epoch_"+str(epoch+1)
@@ -614,7 +623,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         ut = utility_forget_model(fMF, fMB, test_dataset)
         forget_metrics.append([fr, ut])
         if epoch % 10 == 0 or epoch == epochs - 1:
-            print(f"Epoch {epoch}/{epochs} - CE Loss: {ce_loss.item():.4f} | Custom Loss: {penalty.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
+            print(f"Epoch {epoch}/{epochs} - CE Loss: {criterion.get_ce_loss():.4f} | Custom Loss: {criterion.get_penalty():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
         
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
