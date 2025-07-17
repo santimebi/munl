@@ -237,6 +237,53 @@ def utility_forget_model(fMF, fMB, test):
     acc_b = correct_b / total
 
     return (acc_f / acc_b) if acc_b > 0 else float('inf')
+    
+
+    def get_sample(self, goal=None):
+        # sample until goal is satisfied
+        found_sample_yet = False
+        while not found_sample_yet:
+            # sample x,y coordinates
+            x, y = self.rng.rand(2) * 2. * self.r_big
+            # check if within yin-yang circle
+            if np.sqrt((x - self.r_big)**2 + (y - self.r_big)**2) > self.r_big:
+                continue
+            # check if they have the same class as the goal for this sample
+            c = self.which_class(x, y)
+            if goal is None or c == goal:
+                found_sample_yet = True
+                break
+        return x, y, c
+
+    def which_class(self, x, y):
+        # equations inspired by
+        # https://link.springer.com/content/pdf/10.1007/11564126_19.pdf
+        d_right = self.dist_to_right_dot(x, y)
+        d_left = self.dist_to_left_dot(x, y)
+        criterion1 = d_right <= self.r_small
+        criterion2 = d_left > self.r_small and d_left <= 0.5 * self.r_big
+        criterion3 = y > self.r_big and d_right > 0.5 * self.r_big
+        is_yin = criterion1 or criterion2 or criterion3
+        is_circles = d_right < self.r_small or d_left < self.r_small
+        if is_circles:
+            return 2
+        return int(is_yin)
+
+    def dist_to_right_dot(self, x, y):
+        return np.sqrt((x - 1.5 * self.r_big)**2 + (y - self.r_big)**2)
+
+    def dist_to_left_dot(self, x, y):
+        return np.sqrt((x - 0.5 * self.r_big)**2 + (y - self.r_big)**2)
+
+    def __getitem__(self, index):
+        sample = (self.__vals[index].copy(), self.__cs[index])
+        if self.transform:
+            sample = self.transform(sample)
+        return sample
+
+    def __len__(self):
+        return len(self.__cs)
+
 
 def generar_espiral(N=1200, lamda=1.8, a=0, b=2 * pi, test_size=0.2, seed=42, plot=True):
     np.random.seed(seed)
@@ -532,7 +579,12 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     y_retain = df_retain["label"].astype(int).values
     ce_loss = 0
     penalty = 0
-        
+    diff = 0
+    
+    torch.save(model, save_path)
+    titulo = "img/epoch_0"
+    img_path = "modelo_forget_0"
+    plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)    
     for epoch in range(epochs):
         model.train()
         for i, (batch_X, batch_y) in enumerate(train_loader):
@@ -545,16 +597,16 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
             current_layer = criterion.get_layer_by_index(model, criterion.layer_index)
             diff = current_layer.weight - criterion.w
             penalty = c * torch.exp(-(torch.norm(diff, p=2)**v_gamma))
-
             # Backward
             loss_total.backward()
             optimizer.step()
     
         # Guardar métricas
+        print(diff.mean())
         metrics.append([ce_loss.item(), penalty.item()])
 
         torch.save(model, save_path)
-        titulo = "img/epoch_"+str(epoch)
+        titulo = "img/epoch_"+str(epoch+1)
         img_path = "modelo_forget_"+str(epoch)
         plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
         
@@ -562,7 +614,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         ut = utility_forget_model(fMF, fMB, test_dataset)
         forget_metrics.append([fr, ut])
         if epoch % 10 == 0 or epoch == epochs - 1:
-            print(f"Epoch {epoch}/{epochs} - Loss: {ce_loss.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
+            print(f"Epoch {epoch}/{epochs} - CE Loss: {ce_loss.item():.4f} | Custom Loss: {penalty.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
         
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
