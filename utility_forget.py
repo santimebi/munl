@@ -74,52 +74,56 @@ def freeze_all_except_layer_i(model, i):
             param.requires_grad = requires_grad
 
 class CustomLoss(nn.Module):
-    def __init__(self, model, layer_index, c = 1, gamma = 1, beta= 1e-3):
+    def __init__(self, model, layer_index, c=1, gamma=1, beta=1e-3):
         super().__init__()
         self.cross_entropy = nn.CrossEntropyLoss()
         self.layer_index = layer_index
         self.c = c
         self.gamma = gamma
         self.beta = beta
+
         # Guardar los pesos iniciales de la capa i
         layer = self.get_layer_by_index(model, layer_index)
         self.w = layer.weight.detach().clone()
-        #Variables para guardar métricas, para graficar
+
+        # Variables para guardar métricas
         self._latest_ce = 0.0
         self._latest_penalty = 0.0
+        self._latest_diff_norm = 0.0
+        self._latest_diff_mean = 0.0
 
     def forward(self, outputs, targets, model):
         loss_ce = self.cross_entropy(outputs, targets)
-
-        # Obtener capa actual y sus pesos
         current_layer = self.get_layer_by_index(model, self.layer_index)
         current_weights = current_layer.weight
-
-        # Calcular diferencia y penalización
         diff = abs(current_weights - self.w)
         norm = torch.norm(diff, p=2)
-        penalty = self.c*torch.exp(-(norm+self.beta)**self.gamma)
+        penalty = self.c * torch.exp(-(norm + self.beta) ** self.gamma)
+        print(f"[DEBUG] epoch=0  norm={norm.item():.6f}  penalty={penalty.item():.6f}")
 
-        # Guardar para graficar después
+        # Guardar métricas
         self._latest_ce = loss_ce.item()
         self._latest_penalty = penalty.item()
+        self._latest_diff_norm = norm.item()
+        self._latest_diff_mean = diff.mean().item()
 
-        # Pérdida total
         return loss_ce + penalty
-        
+
+    def get_layer_by_index(self, model, i):
+        linear_layers = [m for m in model.modules() if isinstance(m, nn.Linear)]
+        return linear_layers[i]
+
     def get_ce_loss(self):
         return self._latest_ce
 
     def get_penalty(self):
         return self._latest_penalty
-        
-    def get_layer_by_index(self, model, i):
-        """
-        Devuelve la capa lineal número i dentro del modelo.
-        i = 0 → primera capa lineal encontrada 
-        """
-        linear_layers = [m for m in model.modules() if isinstance(m, nn.Linear)]
-        return linear_layers[i]
+
+    def get_diff_norm(self):
+        return self._latest_diff_norm
+
+    def get_diff_mean(self):
+        return self._latest_diff_mean
 
 def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap=None, extra_points=None, screen = True):
     """
@@ -578,7 +582,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     freeze_all_except_layer_i(model, layer_i)
 
     # ---------- 4. Definir pérdida personalizada y optimizador ----------
-    criterion = CustomLoss(model, layer_index=layer_i, gamma = v_gamma )
+    criterion = CustomLoss(model, layer_index=layer_i, c=c, gamma=v_gamma, beta=1e-3)
     optimizer = optim.Adam(filter(lambda p: p.requires_grad, model.parameters()), lr=lr)
 
     # ---------- 5. Entrenamiento ----------
