@@ -5,6 +5,7 @@ import sys
 # Ruta al directorio donde están las imágenes
 carpeta = "ruta/a/tu/carpeta"  # por ejemplo, "./" si es el actual
 numero_img = int(sys.argv[1])
+tiempo = int(sys.argv[2])
 # Ordenar y cargar imágenes con nombre "epoch i.png"
 imagenes = []
 for i in range(numero_img):  # ajusta al número total de imágenes que tengas
@@ -13,6 +14,6 @@ for i in range(numero_img):  # ajusta al número total de imágenes que tengas
     imagenes.append(imagen)
 
 # Crear el GIF
-duracion_total_segundos = 10  # duración total de la animación
+duracion_total_segundos = tiempo  # duración total de la animación
 fps = len(imagenes) / duracion_total_segundos
 imageio.mimsave("animacion.gif", imagenes, fps=fps)

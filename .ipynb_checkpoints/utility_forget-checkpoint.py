@@ -16,6 +16,7 @@ from matplotlib.colors import ListedColormap
 import importlib
 
 
+
 class SquareClassifier(nn.Module):
     def __init__(self):
         super().__init__()
@@ -99,7 +100,6 @@ class CustomLoss(nn.Module):
         diff = abs(current_weights - self.w)
         norm = torch.norm(diff, p=2)
         penalty = self.c * torch.exp(-(norm + self.beta) ** self.gamma)
-        print(f"[DEBUG] epoch=0  norm={norm.item():.6f}  penalty={penalty.item():.6f}")
 
         # Guardar métricas
         self._latest_ce = loss_ce.item()
@@ -125,7 +125,7 @@ class CustomLoss(nn.Module):
     def get_diff_mean(self):
         return self._latest_diff_mean
 
-def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap=None, extra_points=None, screen = True):
+def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap=None, extra_points=None, screen = True, x_y_min_max=1.2):
     """
     Pinta la frontera de decisión del modelo sobre una malla.
     
@@ -142,8 +142,8 @@ def plot_decision_boundary(path_model, X, y, title="Frontera de decisión", cmap
 
     # Crear malla
     h = 0.01
-    x_min, x_max = -1.2, 1.2
-    y_min, y_max = -1.2, 1.2
+    x_min, x_max = -x_y_min_max, x_y_min_max
+    y_min, y_max = -x_y_min_max, x_y_min_max
     xx, yy = np.meshgrid(np.arange(x_min, x_max, h),
                          np.arange(y_min, y_max, h))
     grid = np.c_[xx.ravel(), yy.ravel()]
@@ -614,7 +614,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
             # Backward
             loss_total.backward()
             optimizer.step()
-    
+            #print(f"Epoch {epoch}/{epochs} - CE Loss: {criterion.get_ce_loss():.4f} | Custom Loss: {criterion.get_penalty():.4f}")
         # Guardar métricas
         metrics.append([criterion.get_ce_loss(), criterion.get_penalty()])
 
