@@ -601,7 +601,11 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     torch.save(model, save_path)
     titulo = "img/epoch_0"
     img_path = "modelo_forget_0"
-    plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)    
+    plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
+    metrics.append([criterion.get_ce_loss(), criterion.get_penalty()])
+    fr = forget_rate(fMF, fBL, forget_dataset)
+    ut = utility_forget_model(fMF, fBL, test_dataset)
+    forget_metrics.append([fr, ut])
     for epoch in range(epochs):
         model.train()
         for i, (batch_X, batch_y) in enumerate(train_loader):
@@ -624,7 +628,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
         
         fr = forget_rate(fMF, fBL, forget_dataset)
-        ut = utility_forget_model(fMF, fMB, test_dataset)
+        ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
         if epoch % 10 == 0 or epoch == epochs - 1:
             print(f"Epoch {epoch}/{epochs} - CE Loss: {criterion.get_ce_loss():.4f} | Custom Loss: {criterion.get_penalty():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
@@ -680,6 +684,10 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
     fMB = model_path
     fMF = save_path
     
+    fr = forget_rate(fMF, fBL, forget_dataset)
+    ut = utility_forget_model(fMF, fBL, test_dataset)
+    forget_metrics.append([fr, ut])
+    print(f"Forget Rate: {fr:.4f} | Utility: {ut:.4f}")  
     for epoch in range(epochs):
         model.train()
         for batch_X, batch_y in train_loader:
@@ -693,7 +701,7 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
         torch.save(model, save_path)
 
         fr = forget_rate(fMF, fBL, forget_dataset)
-        ut = utility_forget_model(fMF, fMB, test_dataset)
+        ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
 
         if epoch % 10 == 0 or epoch == epochs - 1:
@@ -753,6 +761,10 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
     fMB = model_path
     fMF = save_path
     
+    fr = forget_rate(fMF, fBL, forget_dataset)
+    ut = utility_forget_model(fMF, fBL, test_dataset)
+    forget_metrics.append([fr, ut])
+    
     for epoch in range(epochs):
         model.train()
         for batch_X, batch_y in train_loader:
@@ -766,7 +778,7 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
         torch.save(model, save_path)
 
         fr = forget_rate(fMF, fBL, forget_dataset)
-        ut = utility_forget_model(fMF, fMB, test_dataset)
+        ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
 
         if epoch % 10 == 0 or epoch == epochs - 1:
