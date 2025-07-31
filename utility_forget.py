@@ -684,6 +684,8 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
     fMB = model_path
     fMF = save_path
     
+    torch.save(model, save_path)
+    
     fr = forget_rate(fMF, fBL, forget_dataset)
     ut = utility_forget_model(fMF, fBL, test_dataset)
     forget_metrics.append([fr, ut])
@@ -760,11 +762,12 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
     fBL = "modelo_base_line.pth"
     fMB = model_path
     fMF = save_path
-    
+
+    torch.save(model, save_path)
     fr = forget_rate(fMF, fBL, forget_dataset)
     ut = utility_forget_model(fMF, fBL, test_dataset)
     forget_metrics.append([fr, ut])
-    
+    print(forget_metrics)
     for epoch in range(epochs):
         model.train()
         for batch_X, batch_y in train_loader:
