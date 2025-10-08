@@ -48,18 +48,13 @@ if __name__ == "__main__":
         return (accuracy, path)
     runs = 9
     result = Parallel(n_jobs=2)(delayed(train)(r) for r in range(runs))
-    print(type(result[0][0]))
 
     result.sort(key=lambda x: x[0])
-    print("Después de ordenar:", result)    
 
     if len(result) % 2 != 0:
         median_index = len(result) // 2 + 1
-        print("Impar")
     else:
         median_index = len(result) // 2
-        print("Par")
-    print(median_index)
     median_model = result[median_index]
 
     model_path = median_model[1]
