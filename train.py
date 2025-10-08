@@ -5,14 +5,13 @@ from torch.utils.data import DataLoader, TensorDataset
 import torch.nn as nn
 import torch.optim as optim
 import torch.nn.functional as F 
-from torchsummary import summary
-from sklearn.model_selection import train_test_split
 from viz import plot_decision_boundary
 from losses import CustomLoss
 from metrics import forget_rate, utility_forget_model
 from models import FourLayerClassifier, freeze_all_except_layer_i
 import numpy as np
-import matplotlib.pyplot as plt      
+import matplotlib.pyplot as plt
+from utils import ensure_parent_dir
 
 
 def entrenar_modelo_base(model_class = FourLayerClassifier, 
@@ -96,9 +95,10 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
         print(f"\nAccuracy en test: {acc:.4f}")
 
     # ---------- 8. Guardado ----------
+    ensure_parent_dir(save_path)
     torch.save(model, save_path)
 
-    return model
+    return model, acc
 
 def entrenar_modelo_base_line(model_class = FourLayerClassifier, 
                               train_path="retain_set.csv", 
