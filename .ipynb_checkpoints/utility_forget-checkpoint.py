@@ -603,7 +603,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     img_path = "modelo_forget_0"
     plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
     metrics.append([criterion.get_ce_loss(), criterion.get_penalty()])
-    fr = forget_rate(fMF, fBL, forget_dataset)
+    fr = float(forget_rate(fMF, fBL, forget_dataset))
     ut = utility_forget_model(fMF, fBL, test_dataset)
     forget_metrics.append([fr, ut])
     for epoch in range(epochs):
@@ -627,7 +627,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         img_path = "modelo_forget_"+str(epoch)
         plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
         
-        fr = forget_rate(fMF, fBL, forget_dataset)
+        fr = float(forget_rate(fMF, fBL, forget_dataset))
         ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
         if epoch % 10 == 0 or epoch == epochs - 1:
@@ -860,4 +860,22 @@ def plot_mapa_relevancia(puntos_path, modelo_path, title="Mapa de Calor de Relev
     plt.xlabel("x")
     plt.ylabel("y")
     plt.show()
+
+def vectors_mean(gamma, runs):
+    df_vector = []
+    for run in range(runs):
+        df_vector.append(pd.read_csv(f"metrics/metrics_g{gamma}_r{run}.csv"))
+
+    lenght = len(df_vector[run])
+    vector_mean = []
+    
+    for run in range(runs):
+        position_i = []
+        for i in range(lenght):
+            position_i.append(df_vector[run].iloc(i,0))
+            
+        vector_mean.append(np.mean(position_i))
+
+    return vector_mean
+    
             
