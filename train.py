@@ -327,6 +327,7 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
     fMB = model_path
     fMF = save_path
     
+    ensure_parent_dir(save_path)
     torch.save(model, save_path)
     
     fr = forget_rate(fMF, fBL, forget_dataset)
