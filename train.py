@@ -181,9 +181,10 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
         print(f"\nAccuracy en test: {acc:.4f}")
 
     # ----------Guardado ----------
+    ensure_parent_dir(save_path)
     torch.save(model, save_path)
     
-    return model
+    return model, acc
 
 
 def entrenar_modelo_forget(model_path="modelo_base.pth",
