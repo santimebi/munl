@@ -333,7 +333,11 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
+<<<<<<< HEAD
     fBL = "models/modelo_baseline.pth"
+=======
+    fBL = "models/modelo_base_line.pth"
+>>>>>>> d8a4c28 (add plot media rate)
     fMB = model_path
     fMF = save_path
 
@@ -422,7 +426,11 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
+<<<<<<< HEAD
     fBL = "models/modelo_baseline.pth"
+=======
+    fBL = "models/modelo_base_line.pth"
+>>>>>>> d8a4c28 (add plot media rate)
     fMB = model_path
     fMF = save_path
 
