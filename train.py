@@ -198,6 +198,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
                            batch_size=32,
                            lr=0.005,
                            save_path="modelo_forget.pth",
+                           epoch_save=False,
                            summary_flag=False):
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(retain_path)
@@ -240,7 +241,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     ce_loss = 0
     penalty = 0
     diff = 0
-    
+    p = ensure_parent_dir(save_path)
     torch.save(model, save_path)
     titulo = "img/epoch_0"
     img_path = "modelo_forget_0"
@@ -265,9 +266,17 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         # Guardar métricas
         metrics.append([criterion.get_ce_loss(), criterion.get_penalty()])
 
+        p = ensure_parent_dir(save_path)
         torch.save(model, save_path)
-        titulo = "img/epoch_"+str(epoch+1)
-        img_path = "modelo_forget_"+str(epoch)
+        if epoch_save == True:
+            save_subpath = save_path[:-4]
+            save_subpath = save_subpath + f"/epoch{epoch+1}.pth"
+
+            ensure_parent_dir(save_subpath)
+            torch.save(model, save_subpath)
+
+        #titulo = "img/epoch_"+str(epoch+1)
+        #img_path = "modelo_forget_"+str(epoch)
         plot_decision_boundary(save_path, X_retain, y_retain, titulo, screen = False)
         
         fr = float(forget_rate(fMF, fBL, forget_dataset))
@@ -290,8 +299,9 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
                    epochs=50,
                    batch_size=32,
                    lr=0.005,
-                   save_path="modelo_finetune.pth"):
-    
+                   save_path="modelo_finetune.pth",
+                   epoch_save=False):
+
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(retain_path)
     X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
@@ -323,14 +333,14 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
-    fBL = "modelo_base_line.pth"
+    fBL = "models/modelo_base_line.pth"
     fMB = model_path
     fMF = save_path
-    
+
     ensure_parent_dir(save_path)
     torch.save(model, save_path)
     
-    fr = forget_rate(fMF, fBL, forget_dataset)
+    fr = float(forget_rate(fMF, fBL, forget_dataset))
     ut = utility_forget_model(fMF, fBL, test_dataset)
     forget_metrics.append([fr, ut])
     print(f"Forget Rate: {fr:.4f} | Utility: {ut:.4f}")  
@@ -344,9 +354,17 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
             optimizer.step()
         
         metrics.append(loss.item())
-        torch.save(model, save_path)
 
-        fr = forget_rate(fMF, fBL, forget_dataset)
+        p = ensure_parent_dir(save_path)
+        torch.save(model, save_path)
+        if epoch_save == True:
+            save_subpath = save_path[:-4]
+            save_subpath = save_subpath + f"/epoch{epoch+1}.pth"
+
+            ensure_parent_dir(save_subpath)
+            torch.save(model, save_subpath)
+
+        fr = float(forget_rate(fMF, fBL, forget_dataset))
         ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
 
@@ -367,7 +385,8 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
                            epochs=50,
                            batch_size=32,
                            lr=0.005,
-                           save_path="modelo_finetune.pth"):
+                           save_path="modelo_finetune.pth",
+                           epoch_save=False):
     
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(retain_path)
@@ -403,12 +422,12 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
-    fBL = "modelo_base_line.pth"
+    fBL = "models/modelo_base_line.pth"
     fMB = model_path
     fMF = save_path
 
     torch.save(model, save_path)
-    fr = forget_rate(fMF, fBL, forget_dataset)
+    fr = float(forget_rate(fMF, fBL, forget_dataset))
     ut = utility_forget_model(fMF, fBL, test_dataset)
     forget_metrics.append([fr, ut])
     print(forget_metrics)
@@ -422,9 +441,17 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
             optimizer.step()
         
         metrics.append(loss.item())
-        torch.save(model, save_path)
 
-        fr = forget_rate(fMF, fBL, forget_dataset)
+        p = ensure_parent_dir(save_path)
+        torch.save(model, save_path)
+        if epoch_save == True:
+            save_subpath = save_path[:-4]
+            save_subpath = save_subpath + f"/epoch{epoch+1}.pth"
+
+            ensure_parent_dir(save_subpath)
+            torch.save(model, save_subpath)
+
+        fr = float(forget_rate(fMF, fBL, forget_dataset))
         ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
 
