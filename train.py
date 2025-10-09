@@ -107,7 +107,7 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
                               batch_size=32, 
                               epochs=400, 
                               summary_flag=False,
-                              save_path="modelo_base_line.pth",
+                              save_path="modelo_baseline.pth",
                               early_stop=True,
                               patience=20,
                               tolerancia=1e-8):
@@ -232,7 +232,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     # ---------- 5. Entrenamiento ----------
     metrics = []  # Para ce_loss y penalty
     forget_metrics = []  # Para forget rate y utilidad
-    fBL = "models/modelo_base_line.pth"
+    fBL = "models/modelo_baseline.pth"
     fMB = "models/modelo_base.pth"
     fMF = save_path
     df_retain = pd.read_csv("DataSets/retain_set.csv")
