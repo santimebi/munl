@@ -333,7 +333,7 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
-    fBL = "models/modelo_base_line.pth"
+    fBL = "models/modelo_baseline.pth"
     fMB = model_path
     fMF = save_path
 
@@ -422,7 +422,7 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
-    fBL = "models/modelo_base_line.pth"
+    fBL = "models/modelo_baseline.pth"
     fMB = model_path
     fMF = save_path
 
