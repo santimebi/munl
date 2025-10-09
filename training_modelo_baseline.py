@@ -44,4 +44,4 @@ if __name__ == "__main__":
 
     print(f"Modelo mediana: {model_path} con accuracy {model_accuracy}")
 
-    shutil.copy(model_path, "models/modelo_base.pth")
+    shutil.copy(model_path, "models/modelo_baseline.pth")
