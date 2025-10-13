@@ -15,8 +15,8 @@ if __name__ == "__main__":
         now = datetime.now()
         date = now.strftime("%Y%m%d")
         hour = now.strftime("%H%M%S")
-        path = f"models/modelo_baseline/modelo_baseline_{run}_{date}_{hour}.pth"
-        model, accuracy = entrenar_modelo_base_line(model_class = FourLayerClassifier, 
+        path = f"models/modelo_base_line/modelo_base_line_{run}_{date}_{hour}.pth"
+        model, accuracy = entrenar_modelo_base_line(model_class = FourLayerClassifier,
                     train_path="DataSets/train_set.csv", 
                     test_path="DataSets/test_set.csv", 
                     lr=0.005, 
@@ -44,4 +44,4 @@ if __name__ == "__main__":
 
     print(f"Modelo mediana: {model_path} con accuracy {model_accuracy}")
 
-    shutil.copy(model_path, "models/modelo_baseline.pth")
+    shutil.copy(model_path, "models/modelo_base_line.pth")

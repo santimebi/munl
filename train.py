@@ -232,7 +232,7 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
     # ---------- 5. Entrenamiento ----------
     metrics = []  # Para ce_loss y penalty
     forget_metrics = []  # Para forget rate y utilidad
-    fBL = "models/modelo_baseline.pth"
+    fBL = "models/modelo_base_line.pth"
     fMB = "models/modelo_base.pth"
     fMF = save_path
     df_retain = pd.read_csv("DataSets/retain_set.csv")
@@ -333,11 +333,7 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
-<<<<<<< HEAD
-    fBL = "models/modelo_baseline.pth"
-=======
     fBL = "models/modelo_base_line.pth"
->>>>>>> d8a4c28 (add plot media rate)
     fMB = model_path
     fMF = save_path
 
@@ -426,11 +422,7 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
     metrics = []
     forget_metrics = []
     
-<<<<<<< HEAD
-    fBL = "models/modelo_baseline.pth"
-=======
     fBL = "models/modelo_base_line.pth"
->>>>>>> d8a4c28 (add plot media rate)
     fMB = model_path
     fMF = save_path
 
