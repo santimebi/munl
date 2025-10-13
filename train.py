@@ -23,6 +23,7 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
                          summary_flag=False,
                          save_path="modelo_base.pth",
                          early_stop=True,
+                         best_model_state=True,
                          patience=50,
                          tolerancia=1e-10):
     # ---------- 1. Cargar datos ----------
@@ -85,7 +86,7 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
             break
 
     # ---------- 8. Restaurar mejor modelo ----------
-    if early_stop:
+    if best_model_state:
         model.load_state_dict(best_model_state)
         
     model.eval()
@@ -109,6 +110,7 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
                               summary_flag=False,
                               save_path="modelo_baseline.pth",
                               early_stop=True,
+                              best_model_state=True,
                               patience=20,
                               tolerancia=1e-8):
     # ---------- 1. Cargar datos ----------
@@ -171,7 +173,7 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
             break
             
     # ---------- 7. Restaurar mejor modelo ----------
-    if early_stop:
+    if best_model_state:
         model.load_state_dict(best_model_state)
         
     model.eval()
