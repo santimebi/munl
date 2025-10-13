@@ -17,7 +17,7 @@ if __name__ == "__main__":
         hour = now.strftime("%H%M%S")
         path = f"models/modelo_base_line/modelo_base_line_{run}_{date}_{hour}.pth"
         model, accuracy = entrenar_modelo_base_line(model_class = FourLayerClassifier,
-                    train_path="DataSets/train_set.csv", 
+                    train_path="DataSets/retain_set.csv", 
                     test_path="DataSets/test_set.csv", 
                     lr=0.005, 
                     batch_size=32, 
@@ -33,10 +33,13 @@ if __name__ == "__main__":
 
     result.sort(key=lambda x: x[0])
 
-    if len(result) % 2 != 0:
-        median_index = len(result) // 2 + 1
-    else:
+    if len(result) % 2 == 0:
         median_index = len(result) // 2
+    elif len(result) == 1:
+        median_index = 0
+    else:
+        median_index = len(result) // 2 + 1
+
     median_model = result[median_index]
 
     model_path = median_model[1]
