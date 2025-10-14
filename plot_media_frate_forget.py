@@ -77,6 +77,8 @@ def plot_media_frate_forget():
     plt.ylabel('AUC FRate')
     plt.title('Comparativa de AUC (FRate vs epochs)')
     plt.tight_layout()
+    for i, v in enumerate(values):
+        plt.text(x[i], v + 0.01 * max(values), f'{v:.4f}', ha='center', va='bottom', fontsize=10)
     plt.show()
 
 if __name__ == "__main__":
