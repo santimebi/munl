@@ -25,7 +25,7 @@ def plot_media_frate_forget():
             data.append(df['FRate'].values)
         arr = np.array(data)
         mean_frate = np.mean(arr, axis=0)
-        plot_histogram.append((np.trapezoid(mean_frate), 'finetunning_layer_i'))
+        plot_histogram.append((np.trapz(mean_frate), 'finetunning_layer_i'))
         plt.plot(range(len(mean_frate)), mean_frate, label='finetunning_layer_i (media)')
 
     # Procesar y añadir al plot los archivos finetunning_
@@ -36,7 +36,7 @@ def plot_media_frate_forget():
             data.append(df['FRate'].values)
         arr = np.array(data)
         mean_frate = np.mean(arr, axis=0)
-        plot_histogram.append((np.trapezoid(mean_frate), 'finetunning'))
+        plot_histogram.append((np.trapz(mean_frate), 'finetunning'))
         plt.plot(range(len(mean_frate)), mean_frate, label='finetunning (media)')
     # Agrupar archivos por valor de g extraído del nombre
     results = {}
@@ -54,7 +54,7 @@ def plot_media_frate_forget():
             data.append(df['FRate'].values)
         arr = np.array(data)
         mean_frate = np.mean(arr, axis=0)
-        plot_histogram.append((np.trapezoid(mean_frate), f'g={g_value}'))
+        plot_histogram.append((np.trapz(mean_frate), f'g={g_value}'))
         plt.plot(range(len(mean_frate)), mean_frate, label=f'g={g_value}')
 
     plt.xlabel('epochs')
