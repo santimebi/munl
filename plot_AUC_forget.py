@@ -77,53 +77,51 @@ def plot_media_frate_forget():
     plt.show()
 
 
-    # Extraer labels y valores (asegúrate de que los AUC sean floats)
-    labels = [lbl for (auc, lbl) in plot_histogram]
-    values = [float(auc) for (auc, lbl) in plot_histogram]
+    # --- BLOQUE A: ordenar etiquetas g y crear posiciones X ---
+    labels_all = [lbl for (auc, lbl) in plot_histogram]        # 'g=..., (n epochs)'
+    values_all = [float(auc) for (auc, lbl) in plot_histogram]
 
-    x = np.arange(len(labels))
+    # extraer g y k de cada punto
+    g_list, k_list = [], []
+    for s in labels_all:
+        mg = re.match(r'(g=[^,]+)', s)               # "g=0.5"
+        mk = re.search(r'\((\d+)\s*epochs\)', s)     # "4", "6", "8", "10"
+        g_list.append(mg.group(1))
+        k_list.append(int(mk.group(1)) if mk else None)
 
-    # Agrupar por "(n epochs)"
-    groups = {}  # {n_epochs: {'x':[], 'y':[]}}
-    for i, (lbl, val) in enumerate(zip(labels, values)):
-        m = re.search(r'\((\d+)\s*epochs\)', lbl)
-        n_epochs = int(m.group(1)) if m else None
-        groups.setdefault(n_epochs, {'x': [], 'y': []})
-        groups[n_epochs]['x'].append(i)
-        groups[n_epochs]['y'].append(val)
+    # g únicos y ORDENADOS por su valor numérico
+    unique_g = sorted(set(g_list), key=lambda t: float(t.split('=')[1]))
+    xpos = {g: i for i, g in enumerate(unique_g)}    # mapa g -> índice X
+    x = np.arange(len(unique_g))                     # ticks del eje X
 
-    # Marcadores por grupo de epochs
-    marker_map = {4: 's', 6: '^', 8: 'x', 10: '*'}  # cuadrado, triángulo, X, estrella
+    # --- BLOQUE B: construir grupos por k, ordenar por X y dibujar ---
+    # groups: {k : lista de (x_idx, auc)}
+    groups = {}
+    for g, k, val in zip(g_list, k_list, values_all):
+        groups.setdefault(k, []).append((xpos[g], val))
+
+    # ordenar cada grupo por su X para alinear con unique_g
+    for k in groups:
+        groups[k].sort(key=lambda t: t[0])
+
+    marker_map = {4: 's', 6: '^', 8: 'x', 10: '*'}
     default_marker = 'o'
-    
-    # Construir lista de "g=..." únicos SIN usar ellipsis
-    unicos = []
-    visto = set()
-    for s in labels:                             # 'labels' viene de plot_histogram más arriba
-        g = re.match(r'(g=[^,]+)', s).group(1)   # captura "g=..."
-        if g not in visto:
-            visto.add(g)
-            unicos.append(g)
 
-    labels = unicos
-    x = np.arange(len(labels))  # actualiza el eje X acorde a las nuevas etiquetas
     plt.figure(figsize=(12, 6))
-    for k, data in sorted(groups.items(), key=lambda kv: (kv[0] is None, kv[0])):
-        marker = marker_map.get(k, default_marker)
-        plt.scatter(range(len(data['x'])), data['y'], marker=marker, s=90, label=f'{k} epochs' if k else 'sin etiqueta')
+    plt.axhline(y=1.0, linestyle='--', linewidth=2)  # referencia si AUC está normalizado
 
-    # Eje X con las etiquetas completas (incluye g y (n epochs))
-    plt.xticks(x, labels, rotation=45, ha='right')
-    plt.axhline(y=1.0, linestyle='--', linewidth=2)  # si tus AUC están normalizados
-    plt.ylabel('AUC')
-    plt.title('Scatter de AUC agrupado por (n epochs)')
-    # Leyenda sin duplicados
-    handles, texts = plt.gca().get_legend_handles_labels()
-    uniq = dict(zip(texts, handles))
-    plt.legend(uniq.values(), uniq.keys(), loc='best')
-    plt.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.show()
+    for k, pts in sorted(groups.items(), key=lambda kv: (kv[0] is None, kv[0])):
+        xs = [p[0] for p in pts]    # posiciones X ya ordenadas
+        ys = [p[1] for p in pts]
+        plt.scatter(xs, ys, marker=marker_map.get(k, default_marker), s=90,
+                    label=f'{k} epochs' if k else 'sin etiqueta')
+
+    plt.xticks(x, unique_g, rotation=45, ha='right')
+    plt.xlabel('g'); plt.ylabel('AUC')
+    plt.title('Scatter de AUC por g y (n epochs)')
+    plt.legend(); plt.grid(True, alpha=0.3); plt.tight_layout(); plt.show()
+
+
 
 if __name__ == "__main__":
     plot_media_frate_forget()
