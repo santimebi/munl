@@ -25,14 +25,22 @@ def plot_media_frate_forget():
             data.append(df['FRate'].values)
         arr = np.array(data)
         mean_frate = np.mean(arr, axis=0)
+        std_frate = np.std(arr, axis=0)
         mean_frate_4 = mean_frate[:4]
+        std_frate_4 = std_frate[:4]
         mean_frate_6 = mean_frate[:6]
+        std_frate_6 = std_frate[:6]
         mean_frate_8 = mean_frate[:8]
+        std_frate_8 = std_frate[:8]
         mean_frate_10 = mean_frate[:10]
+        std_frate_10 = std_frate[:10]
+        mean_frate_50 = mean_frate[:50]
+        std_frate_50 = std_frate[:50]
         norm_4 = np.trapz(mean_frate_4)
         norm_6 = np.trapz(mean_frate_6)
         norm_8 = np.trapz(mean_frate_8)
         norm_10 = np.trapz(mean_frate_10)
+        norm_50 = np.trapz(mean_frate_50)
         plt.plot(range(len(mean_frate)), mean_frate, label='finetunning_layer_i (media)')
     # Agrupar archivos por valor de g extraído del nombre
     results = {}
@@ -50,10 +58,17 @@ def plot_media_frate_forget():
             data.append(df['FRate'].values)
         arr = np.array(data)
         mean_frate = np.mean(arr, axis=0)
+        std_frate = np.std(arr, axis=0)
         mean_frate_4 = mean_frate[:4]
         mean_frate_6 = mean_frate[:6]
         mean_frate_8 = mean_frate[:8]
         mean_frate_10 = mean_frate[:10]
+        mean_frate_50 = mean_frate[:50]
+        std_frate_4 = std_frate[:4]
+        std_frate_6 = std_frate[:6]
+        std_frate_8 = std_frate[:8]
+        std_frate_10 = std_frate[:10]
+        std_frate_50 = std_frate[:50]
         AUC_4 = [np.trapz(x)/norm_4 for x in [mean_frate_4]]
         AUC_4 = float(AUC_4[0])
         AUC_6 = [np.trapz(x)/norm_6 for x in [mean_frate_6]]
@@ -62,10 +77,13 @@ def plot_media_frate_forget():
         AUC_8 = float(AUC_8[0])
         AUC_10 = [np.trapz(x)/norm_10 for x in [mean_frate_10]]
         AUC_10 = float(AUC_10[0])
+        AUC_50 = [np.trapz(x)/norm_50 for x in [mean_frate_50]]
+        AUC_50 = float(AUC_50[0])
         plot_histogram.append((AUC_4, f'g={g_value}, (4 epochs)'))
         plot_histogram.append((AUC_6, f'g={g_value}, (6 epochs)'))
         plot_histogram.append((AUC_8, f'g={g_value}, (8 epochs)'))
         plot_histogram.append((AUC_10, f'g={g_value}, (10 epochs)'))
+        plot_histogram.append((AUC_50, f'g={g_value}, (50 epochs)'))
         plt.plot(range(len(mean_frate)), mean_frate, label=f'g={g_value}')
 
     plt.xlabel('epochs')
@@ -104,7 +122,7 @@ def plot_media_frate_forget():
     for k in groups:
         groups[k].sort(key=lambda t: t[0])
 
-    marker_map = {4: 's', 6: '^', 8: 'x', 10: '*'}
+    marker_map = {4: 's', 6: '^', 8: 'x', 10: '*', 50: "o"}
     default_marker = 'o'
 
     plt.figure(figsize=(12, 6))

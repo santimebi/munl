@@ -25,7 +25,8 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
                          early_stop=True,
                          best_model_state=True,
                          patience=50,
-                         tolerancia=1e-10):
+                         tolerancia=1e-10,
+                         verbose=False):
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(train_path)
     X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
@@ -77,10 +78,10 @@ def entrenar_modelo_base(model_class = FourLayerClassifier,
         else:
             epochs_no_improve += 1
     
-        if (epoch + 1) % 20 == 0:
+        if (epoch + 1) % 20 == 0 and verbose:
             print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
-    
-        if early_stop and epochs_no_improve >= patience:
+
+        if early_stop and epochs_no_improve >= patience and verbose:
             print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
             print(f"Early stopping en epoch {epoch+1}. No mejora en {patience} épocas consecutivas.")
             break
@@ -112,7 +113,8 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
                               early_stop=True,
                               best_model_state=True,
                               patience=20,
-                              tolerancia=1e-8):
+                              tolerancia=1e-8,
+                              verbose=False):
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(train_path)
     X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
@@ -164,10 +166,10 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
         else:
             epochs_no_improve += 1
     
-        if (epoch + 1) % 20 == 0:
+        if (epoch + 1) % 20 == 0 and verbose:
             print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
     
-        if early_stop and epochs_no_improve >= patience:
+        if early_stop and epochs_no_improve >= patience and verbose:
             print(f"Epoch {epoch+1}/{epochs}, Train Loss: {loss.item():.6f}, Val Loss: {val_loss:.6f}")
             print(f"Early stopping en epoch {epoch+1}. No mejora en {patience} épocas consecutivas.")
             break
@@ -180,7 +182,8 @@ def entrenar_modelo_base_line(model_class = FourLayerClassifier,
     with torch.no_grad():
         preds = model(X_test).argmax(dim=1)
         acc = (preds == y_test).float().mean().item()
-        print(f"\nAccuracy en test: {acc:.4f}")
+        if verbose:
+            print(f"\nAccuracy en test: {acc:.4f}")
 
     # ----------Guardado ----------
     ensure_parent_dir(save_path)
@@ -201,7 +204,8 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
                            lr=0.005,
                            save_path="modelo_forget.pth",
                            epoch_save=False,
-                           summary_flag=False):
+                           summary_flag=False,
+                           verbose=False):
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(retain_path)
     X_train = torch.tensor(train_df[["x", "y"]].values, dtype=torch.float32)
@@ -284,13 +288,14 @@ def entrenar_modelo_forget(model_path="modelo_base.pth",
         fr = float(forget_rate(fMF, fBL, forget_dataset))
         ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
-        if epoch % 10 == 0 or epoch == epochs - 1:
+        if (epoch % 10 == 0 or epoch == epochs - 1) and verbose:
             print(f"Epoch {epoch}/{epochs} - CE Loss: {criterion.get_ce_loss():.4f} | Custom Loss: {criterion.get_penalty():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
         
     # ---------- 6. Guardar modelo final ----------
     torch.save(model, save_path)
     
-    print('OK')
+    if verbose:
+        print('OK')
     
     return model, metrics, forget_metrics
 
@@ -302,7 +307,8 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
                    batch_size=32,
                    lr=0.005,
                    save_path="modelo_finetune.pth",
-                   epoch_save=False):
+                   epoch_save=False,
+                   verbose=False):
 
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(retain_path)
@@ -370,7 +376,7 @@ def entrenar_modelo_finetune(model_path="modelo_base.pth",
         ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
 
-        if epoch % 10 == 0 or epoch == epochs - 1:
+        if (epoch % 10 == 0 or epoch == epochs - 1) and verbose:
             print(f"Epoch {epoch}/{epochs} - Loss: {loss.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
 
     # ---------- 5. Guardar visualización ----------
@@ -388,7 +394,8 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
                            batch_size=32,
                            lr=0.005,
                            save_path="modelo_finetune.pth",
-                           epoch_save=False):
+                           epoch_save=False,
+                           verbose=False):
     
     # ---------- 1. Cargar datos ----------
     train_df = pd.read_csv(retain_path)
@@ -457,7 +464,7 @@ def entrenar_modelo_finetune_layer_i(model_path="modelo_base.pth",
         ut = utility_forget_model(fMF, fBL, test_dataset)
         forget_metrics.append([fr, ut])
 
-        if epoch % 10 == 0 or epoch == epochs - 1:
+        if (epoch % 10 == 0 or epoch == epochs - 1) and verbose:
             print(f"Epoch {epoch}/{epochs} - Loss: {loss.item():.4f} | Forget Rate: {fr:.4f} | Utility: {ut:.4f}")
 
     # ---------- 6. Guardar visualización ----------

@@ -1,7 +1,7 @@
 dataset: yinyang
 class_forget: 1
-disk_center: (0.000000, 0.500000)
-disk_radius: 0.150000
+disk_center: (0.541843, -0.165096)
+disk_radius: 0.384365
 train_size: 1600 | test_size: 400
-forget_size: 37 | retain_size: 1563
+forget_size: 238 | retain_size: 1362
 target_frac_clase(1)≈0.3
