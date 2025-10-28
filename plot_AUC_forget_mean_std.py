@@ -1,10 +1,13 @@
+import sys
 import pandas as pd
 import glob
 import numpy as np
 import re
 import matplotlib.pyplot as plt
 
-def plot_media_frate_forget():
+
+
+def plot_media_frate_forget(img_path=None):
     plot_histogram = []
     # Buscar todos los archivos CSV en la carpeta metrics/forget
     csv_files = glob.glob('metrics/forget/*.csv')
@@ -79,12 +82,12 @@ def plot_media_frate_forget():
         AUC_10 = float(AUC_10[0])
         AUC_50 = [np.trapz(x)/norm_50 for x in [mean_frate_50]]
         AUC_50 = float(AUC_50[0])
-        plot_histogram.append((AUC_4, f'g={g_value}, (4 epochs)'))
-        plot_histogram.append((AUC_6, f'g={g_value}, (6 epochs)'))
-        plot_histogram.append((AUC_8, f'g={g_value}, (8 epochs)'))
-        plot_histogram.append((AUC_10, f'g={g_value}, (10 epochs)'))
-        plot_histogram.append((AUC_50, f'g={g_value}, (50 epochs)'))
-        plt.plot(range(len(mean_frate)), mean_frate, label=f'g={g_value}')
+        plot_histogram.append((AUC_4, f'\u03B3={g_value}, (4 epochs)'))
+        plot_histogram.append((AUC_6, f'\u03B3={g_value}, (6 epochs)'))
+        plot_histogram.append((AUC_8, f'\u03B3={g_value}, (8 epochs)'))
+        plot_histogram.append((AUC_10, f'\u03B3={g_value}, (10 epochs)'))
+        plot_histogram.append((AUC_50, f'\u03B3={g_value}, (50 epochs)'))
+        plt.plot(range(len(mean_frate)), mean_frate, label=f'\u03B3={g_value}')
 
     plt.xlabel('epochs')
     plt.ylabel('Valor medio de FRate')
@@ -110,7 +113,7 @@ def plot_media_frate_forget():
     # Acumular AUCs por g y por k (una lista por g)
     aucs = {4: defaultdict(list), 6: defaultdict(list), 8: defaultdict(list), 10: defaultdict(list), 50: defaultdict(list)}
     for g_value, files in results.items():
-        g_label = f"g={g_value}"
+        g_label = f"\u03B3={g_value}"
         for file in files:
             fr = pd.read_csv(file)['FRate'].values
             for k in (4, 6, 8, 10, 50):
@@ -122,7 +125,7 @@ def plot_media_frate_forget():
                 aucs[k][g_label].append(auc_k)
 
     # Ordenar etiquetas g por su valor numérico
-    unique_g = sorted({f"g={g}" for g in results.keys()}, key=lambda t: float(t.split('=')[1]))
+    unique_g = sorted({f"\u03B3={g}" for g in results.keys()}, key=lambda t: float(t.split('=')[1]))
     x = np.arange(len(unique_g))
 
     # Marcadores (conservando tu estilo)
@@ -143,14 +146,18 @@ def plot_media_frate_forget():
         )
 
     plt.xticks(x, unique_g, rotation=45, ha='right')
-    plt.xlabel('g'); plt.ylabel('AUC (media ± std)')
+    plt.xlabel('gamma'); plt.ylabel('AUC (media ± std)')
     plt.title('AUC normalizado por g con media ± std')
     plt.legend()
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     plt.show()
 
+    if img_path != None:
+        plt.savefig(f"{img_path}.png", dpi=300)
+
 
 
 if __name__ == "__main__":
-    plot_media_frate_forget()
+    img_path = sys.argv[1] if len(sys.argv) > 1 else "None"
+    plot_media_frate_forget(img_path=img_path)

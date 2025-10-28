@@ -57,7 +57,7 @@ def freeze_all_except_layer_i(model, i):
     linear_layers = [m for m in model.modules() if isinstance(m, nn.Linear)]
     
     for idx, layer in enumerate(linear_layers):
-        requires_grad = (idx == i)  # solo la capa i queda activa
+        requires_grad = (idx in i)  # solo las capas i quedan activas
         for param in layer.parameters():
             param.requires_grad = requires_grad
 
