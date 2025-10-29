@@ -1,155 +1,125 @@
 ### BEGIN SOLUTION
-
-import numpy as np
-import pandas as pd
-
-from sklearn.model_selection import GridSearchCV, StratifiedKFold
+# --- imports (idénticos + make_scorer para recall) ---
+from sklearn.preprocessing import StandardScaler, OneHotEncoder, OrdinalEncoder
 from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
-
+from sklearn.decomposition import PCA
 from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.neighbors import KNeighborsClassifier
-
-# ---------- 1) Preprocesamiento reutilizable ----------
-def build_preprocessor(X, ordinal_features=None):
-    if ordinal_features is None:
-        ordinal_features = ['Power Level', 'Intelligence Level']
-    # columnas numéricas y categóricas inferidas
-    numeric_features = X.select_dtypes(include=[np.number]).columns.tolist()
-    categorical_all = [c for c in X.columns if c not in numeric_features]
-    categorical_features = [c for c in categorical_all if c not in ordinal_features]
-
-    num_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler())
-    ])
-
-    cat_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("ohe", OneHotEncoder(handle_unknown="ignore", sparse_output=False))
-    ])
-
-    ord_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("ord", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1))
-    ]) if ordinal_features else None
-
-    transformers = [
-        ("num", num_pipe, numeric_features),
-        ("cat", cat_pipe, categorical_features)
-    ]
-    if ord_pipe is not None:
-        transformers.append(("ord", ord_pipe, ordinal_features))
-
-    pre = ColumnTransformer(transformers, remainder="drop")
-    return pre
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, make_scorer
+from sklearn.model_selection import train_test_split, GridSearchCV, StratifiedKFold
+import numpy as np
+import pandas as pd
 
 def do_main():
-    # Si tenías ordinales en tu entrega anterior, ponlos aquí; si no, deja lista vacía
-    ordinal_features = []  # e.g., ['person_education','previous_loan_defaults_on_file'] si existen en X
-    pre = build_preprocessor(X, ordinal_features=ordinal_features)
+    # -----------------------------
+    # 1) Tu preprocesado TAL CUAL
+    # -----------------------------
+    X = df.drop(columns=["person_name", 'bank_name'])
+    y = df['loan_status']
 
-    # ---------- 2) Pipeline base con un placeholder de modelo ----------
-    pipe = Pipeline([
-        ("pre", pre),
-        ("model", LogisticRegression())  # se sobreescribe vía grid
+    ordinal_features = ['person_education','previous_loan_defaults_on_file']
+    categorical_features = list(set(X.columns[X.dtypes == 'object'].to_list()) - set(ordinal_features))
+    numeric_features = X.columns[X.dtypes != 'object'].to_list()
+
+    categorical_pipeline = Pipeline([
+        ('categorical_imputer', SimpleImputer(strategy='most_frequent')),
+        ('categorical_encoder', OneHotEncoder(sparse_output=False))
     ])
 
-    # ---------- 3) Grids específicos por modelo ----------
+    ordinal_pipeline = Pipeline([
+        ('ordinal_imputer', SimpleImputer(strategy='most_frequent')),
+        ('ordinal_encoder', OrdinalEncoder())
+    ])
+
+    transformer = ColumnTransformer([
+        ('categorical_transformations', categorical_pipeline, categorical_features),
+        ('ordinal_transformations', ordinal_pipeline, ['person_education', 'previous_loan_defaults_on_file']),
+        ('numeric_transformations', SimpleImputer(strategy='mean'), numeric_features),
+    ], remainder='passthrough', verbose_feature_names_out=False)
+
+    pre_steps = [
+        ('transformer', transformer),
+        ('scaler', StandardScaler()),
+        ('pca', PCA(n_components=10)),
+    ]
+
+    # Si y es texto ("Yes"/"No"), mapea a {0,1} para que pos_label=1 tenga sentido:
+    if y.dtype == 'O':
+        # Ajusta las etiquetas a tu conveniencia
+        positives = {'Yes', 'Y', 'Approved', 1, '1', True}
+        y = y.apply(lambda v: 1 if v in positives else 0).astype(int)
+
+    # -----------------------------
+    # 2) Split + CV
+    # -----------------------------
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.20, random_state=42, stratify=y
+    )
+
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+    # Scorer de RECALL (clase positiva = 1)
+    recall_scorer = make_scorer(recall_score, pos_label=1, zero_division=0)
+
+    # -----------------------------
+    # 3) Grid sencillo multi-modelo
+    # -----------------------------
+    pipe_gs = Pipeline(pre_steps + [('clf', LogisticRegression(max_iter=1000))])
+
     param_grid = [
-        # Logistic Regression (dos solvers para soportar L1/L2)
         {
-            "model": [LogisticRegression(max_iter=5000, solver="liblinear", class_weight="balanced")],
-            "model__penalty": ["l1", "l2"],
-            "model__C": [0.01, 0.1, 1, 10],
-            "model__tol": [1e-2, 1e-4, 1e-6],
+            'clf': [LogisticRegression(max_iter=1000)],
+            'clf__C': [0.1, 1, 10],
+            'clf__solver': ['liblinear', 'lbfgs'],
         },
         {
-            "model": [LogisticRegression(max_iter=5000, solver="lbfgs", class_weight="balanced")],
-            "model__penalty": ["l2"],
-            "model__C": [0.01, 0.1, 1, 10],
-            "model__tol": [1e-2, 1e-4, 1e-6],
+            'clf': [DecisionTreeClassifier(random_state=42)],
+            'clf__max_depth': [None, 3, 5, 7],
+            'clf__criterion': ['gini', 'entropy'],
+            'clf__splitter': ['best', 'random'],
+            'clf__max_features': ['sqrt', 'log2'],
         },
-
-        # SVC (RBF) — probability=True para ROC AUC
         {
-            "model": [SVC(kernel="rbf", probability=True, class_weight="balanced")],
-            "model__C": [0.1, 1, 10],
-            "model__gamma": ["scale", 0.01, 0.1]
+            'clf': [RandomForestClassifier(n_estimators=200, random_state=42)],
+            'clf__max_depth': [None, 10],
+            'clf__max_features': ['sqrt', 'log2'],
         },
-
-        # Random Forest
         {
-            "model": [RandomForestClassifier(random_state=0, n_jobs=-1, class_weight="balanced")],
-            "model__n_estimators": [200, 500],
-            "model__max_depth": [None, 6, 10],
-            "model__min_samples_split": [2, 10],
-            "model__min_samples_leaf": [1, 3]
-        },
-
-        # KNN
-        {
-            "model": [KNeighborsClassifier()],
-            "model__n_neighbors": [3, 5, 11],
-            "model__weights": ["uniform", "distance"],
-            "model__p": [1, 2]  # Manhattan vs Euclidean
+            'clf': [SVC()],
+            'clf__C': [0.1, 1, 10],
+            'clf__kernel': ['linear', 'rbf'],
         },
     ]
 
-    # ---------- 4) CV y métricas ----------
-    scoring = {
-        "accuracy": "accuracy",
-        "precision": "precision",
-        "recall": "recall",
-        "f1": "f1",
-        "roc_auc": "roc_auc",
-    }
-
-    # Reutiliza 'folds' si lo tienes como lista de (train_idx, val_idx); si no, crea StratifiedKFold
-    try:
-        _ = folds  # noqa
-        cv = folds
-    except NameError:
-        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-
-    grid = GridSearchCV(
-        estimator=pipe,
+    gs = GridSearchCV(
+        estimator=pipe_gs,
         param_grid=param_grid,
+        scoring=recall_scorer,   # <<--- selecciona por RECALL
         cv=cv,
-        scoring=scoring,
-        refit="roc_auc",
         n_jobs=-1,
-        return_train_score=True,
-        error_score="raise"
+        refit=True,
+        verbose=0
     )
 
-    grid.fit(X, y)
+    gs.fit(X_train, y_train)
 
-    # ---------- 5) Resultados ordenados ----------
-    results = pd.DataFrame(grid.cv_results_)
-    results["model_name"] = results["param_model"].apply(lambda est: est.__class__.__name__)
-    results = results.sort_values("rank_test_roc_auc").reset_index(drop=True)
+    print("Best model (by RECALL):", gs.best_estimator_['clf'].__class__.__name__)
+    print("Best params:", gs.best_params_)
+    print("Best CV RECALL:", gs.best_score_)
 
-    best_model = grid.best_estimator_
-    best_params = grid.best_params_
+    # -----------------------------
+    # 4) Métricas en test (para informar)
+    # -----------------------------
+    y_pred = gs.predict(X_test)
+    print("Test Recall:",    recall_score(y_test, y_pred, pos_label=1, zero_division=0))
+    print("Test Precision:", precision_score(y_test, y_pred, pos_label=1, zero_division=0))
+    print("Test F1:",        f1_score(y_test, y_pred, pos_label=1, zero_division=0))
+    print("Test Accuracy:",  accuracy_score(y_test, y_pred))
 
-    # Resumen de métricas del mejor (según roc_auc)
-    top = results.iloc[0]
-    best_scores = {
-        "roc_auc": grid.best_score_,
-        "f1": top["mean_test_f1"],
-        "precision": top["mean_test_precision"],
-        "recall": top["mean_test_recall"],
-        "accuracy": top["mean_test_accuracy"],
-    }
-
-    print("Best model:", best_model)
-    print("Best params:", best_params)
-    print("Best CV scores:", best_scores)
 
     text_file = open("OutputAssignment2.txt", "w")
 
