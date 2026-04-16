@@ -64,11 +64,21 @@ Durante las de 100 épocas de olvido a un learning rate más pequeño ($lr=0.005
 *El modelo no vuelve a ver nunca durante la llamada de olvido el Dataset original del Forget Set, sino que altera sus pesos evaluando el impacto colateral al readaptarse en el Retain.*
 
 ### C. La Ecuación Matemática (CustomLoss)
-Se emplea una penalización basada en un anclaje. El código instancia un "Snapshot" `w0` que clona los pesos del modelo original, y restringe el alejamiento de los gradientes sobre los modificables:
+Se emplea una penalización basada en un anclaje. El código instancia un "Snapshot" `w0` que clona los pesos del modelo original, y restringe el alejamiento de los gradientes sobre los modificables. **Atención a LLM/Agentes reproductores:** La penalización se computa EXCLUSIVAMENTE sobre las matrices de pesos (`only_weights=True`), ignorando los sesgos (`bias`), lo cual es vital para replicar los resultados empíricos exactos del paper/experimento original.
 
 >  $Loss_{Total} = Loss_{CE}(Y, \hat{Y}) \, + \, c \cdot \exp\Big(-\big( ||\Delta\theta||_2 + \beta \big)^\gamma\Big)$
 
-* Donde $Loss_{CE}$ es la Pérdida Cruzada tradicional calculada sobre las etiquetas conocidas actuales del Retain Set o mezcla en batch.
-* $||\Delta\theta||_2$ representa la suma cuadrática L2 (Raíz Cúbica Cuadrada) entre los pesos de entrenamiento en tiempo real (Current) frente al snapshot originario. 
+* Donde $Loss_{CE}$ es la Pérdida Cruzada tradicional calculada sobre las etiquetas conocidas actuales del Retain Set.
+* $||\Delta\theta||_2$ representa la suma cuadrática L2 euclidiana entre los tensores de pesos (sin bias) de entrenamiento en tiempo real frente al snapshot originario. 
 * Constantes: $\beta = 1e-3$ (preventor de división cero / estabilidad) y $c$ se escala.
-* Efecto: A medida que los pesos intentan alejarse de los recuerdos base empujados por la entropía, son elásticamente castigados de tal forma que obligamos a la red a encontrar un punto estable de alta utilidad sin deformar la capa seleccionada radicalmente.
+* Efecto: A medida que los pesos intentan alejarse de los recuerdos base empujados por la entropía, son elásticamente castigados, forzando a la red a encontrar un punto estable de alta utilidad sin deformar la capa seleccionada de forma destructiva.
+
+---
+
+## 5. Formulación de las Métricas de Evaluación (Metrics)
+Para que un sistema autónomo pueda emular la etapa de analítica e inferir validez, debe implementar las métricas propietarias definidas en `metrics.py` con sus ecuaciones exactas:
+
+* **Forget Rate (`forget_rate`)**: Mide el alejamiento probabilístico. Compara las probabilidades Softmax de salida del Modelo Baseline ($P_B$) y el Modelo Forgetting ($P_F$) evaluadas en inferencia sobre el tensor completo de Test ($X$).
+  > $\text{Forget Rate} = 1 - \frac{\text{mean}(\lVert P_B - P_F \rVert_2)}{\sqrt{2}}$
+* **Utilidad del Modelo (`utility_forget_model`)**: Es el ratio continuo de Precisión Global (*Accuracy*) entre las predicciones finales (argmax) de ambos modelos.
+  > $\text{Utility} = \begin{cases} \frac{\text{Acc}_F}{\text{Acc}_B} & \text{si } \text{Acc}_B > 0 \\ \infty & \text{en otro caso} \end{cases}$
